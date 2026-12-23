@@ -2,318 +2,182 @@
 <html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
-    <title>Tawelty — Staff Portal</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tawelty Staff</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: https://assets.mixkit.co; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://firebasestorage.googleapis.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
-
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://firebasestorage.googleapis.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1A1714">
+    <meta name="theme-color" content="#1C1917">
     <link rel="apple-touch-icon" href="../img/icon-192.png">
     <link rel="icon" href="../img/icon-192.png">
-
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/staff-en.css">
-
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/site.css">
+    <link rel="stylesheet" href="css/staff.css">
     <script type="module" src="js/staff.js"></script>
     <script type="module" src="js/sw-register.js"></script>
 </head>
 <body>
 
-    <!-- ── LOGIN ── -->
-    <div id="login-view" class="container">
-        <div class="login-logo">Tawelty<span>.</span></div>
-        <div class="login-sub">Staff Portal · Secure Access</div>
-        <input type="text" id="email" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none">
-        <input type="password" id="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
-        <button type="button" class="btn-login" data-action="login">Enter Dashboard →</button>
-        <p id="login-msg" class="hidden" role="alert"></p>
-        <div style="margin-top:20px; text-align:center;">
-            <a href="index_ar.html" class="lang-pill" lang="ar">عربية 🇸🇾</a>
+    <!-- SIGN IN -->
+    <form id="login-view" class="login" hidden>
+        <img src="../img/logo.png" alt="Tawelty" width="232" height="145">
+        <h1>Staff sign in</h1>
+        <div class="field"><label for="email">Username</label><input type="text" id="email" class="input" dir="ltr" autocomplete="username" autocapitalize="none"></div>
+        <div class="field"><label for="password">Password</label><input type="password" id="password" class="input" dir="ltr" autocomplete="current-password"></div>
+        <button type="submit" class="btn btn-gold" id="login-btn">Sign in</button>
+        <p id="login-msg" class="err" role="alert" hidden></p>
+        <a href="index_ar.html" class="link" lang="ar">العربية</a>
+    </form>
+
+    <div id="dashboard-view" class="app" hidden>
+        <div class="side">
+            <nav class="bottom-nav nav4" aria-label="Staff menu">
+                <button type="button" class="nav-tab active" data-nav="tonight" data-action="setView" data-view="tonight"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M12 7v13M8 20h8"/></svg><span>Today</span><span class="dot" id="dot-tonight" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="calendar" data-action="setView" data-view="calendar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2v5M16 2v5"/></svg><span>Calendar</span><span class="dot" id="dot-calendar" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="waitlist" data-action="setView" data-view="waitlist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><span>Waitlist</span><span class="dot" id="dot-waitlist" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="venue" data-action="setView" data-view="venue"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V11a8 8 0 0 1 16 0v10zM10 21v-6h4v6"/></svg><span>Venue</span><span class="dot" id="dot-venue" hidden></span></button>
+            </nav>
+        </div>
+        <div>
+            <header class="top">
+                <div class="top-row">
+                    <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
+                    <div><h1 id="manager-title"></h1><div class="clock" id="clock"></div></div>
+                    <button type="button" class="pause" id="btn-pause" data-action="togglePause">Pause</button>
+                </div>
+                <div class="seats"><p><span id="live-seats"></span><span id="live-tables"></span></p><div class="meter"><i id="meter"></i></div></div>
+                <div class="paused-note" id="paused-note" hidden>Online bookings are paused for today.</div>
+            </header>
+
+            <main class="main">
+                <!-- TODAY -->
+                <section id="view-tonight">
+                    <div class="counts" role="group">
+                        <button type="button" class="count" data-action="setTab" data-tab="new"><b id="n-new">0</b>New</button>
+                        <button type="button" class="count" data-action="setTab" data-tab="arriving"><b id="n-arriving">0</b>Arriving</button>
+                        <button type="button" class="count" data-action="setTab" data-tab="seated"><b id="n-seated">0</b>Seated</button>
+                    </div>
+                    <div class="cols" aria-live="polite">
+                        <div class="col" id="col-new"><h2 class="col-title">New<span id="w-new"></span></h2><div class="list" id="list-new"></div></div>
+                        <div class="col" id="col-arriving"><h2 class="col-title">Arriving<span id="w-arriving"></span></h2><div class="list" id="list-arriving"></div></div>
+                        <div class="col" id="col-seated"><h2 class="col-title">Seated<span id="w-seated"></span></h2><div class="list" id="list-seated"></div></div>
+                    </div>
+                </section>
+
+                <!-- CALENDAR -->
+                <section id="view-calendar" class="single" hidden>
+                    <input type="search" id="booking-search" class="input search" placeholder="Search name or phone" aria-label="Search name or phone">
+                    <div class="chips" id="cal-modes">
+                        <button type="button" class="chip active" data-action="calMode" data-mode="upcoming">Upcoming</button>
+                        <button type="button" class="chip" data-action="calMode" data-mode="past">Past</button>
+                        <button type="button" class="chip" data-action="calMode" data-mode="cancelled">Cancelled</button>
+                    </div>
+                    <div id="cal-days"><div class="strip" id="strip"></div>
+                    <div class="other-day" style="margin:0 0 6px;"><label for="cal-date">Another day</label><input type="date" id="cal-date"></div></div>
+                    <div class="list" id="list-calendar"></div>
+                </section>
+
+                <!-- WAITLIST -->
+                <section id="view-waitlist" class="single" hidden>
+                    <h2 class="view-title">Waitlist</h2>
+                    <p class="intro">Guests waiting for a full time. Book them when a table opens up, or message them first.</p>
+                    <div class="list" id="list-waitlist"></div>
+                </section>
+
+                <!-- VENUE -->
+                <section id="view-venue" class="single" hidden>
+                    <div class="chips" id="venue-tabs">
+                        <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">Blocked times</button>
+                        <button type="button" class="chip" data-action="venueTab" data-tab="page">Restaurant page</button>
+                        <button type="button" class="chip" data-action="venueTab" data-tab="events" id="tab-events" hidden>Events</button>
+                        <button type="button" class="chip" data-action="venueTab" data-tab="account">Account</button>
+                    </div>
+
+                    <div id="venue-blocks">
+                        <div class="card-box">
+                            <h2>Block online bookings</h2><p>Guests can’t book a blocked day or time online. Bookings you already have stay in place.</p>
+                            <div class="field"><label for="block-date">Date</label><input type="date" id="block-date" class="input"></div>
+                            <div class="seg"><button type="button" class="on" data-action="blockType" data-type="full">Whole day</button><button type="button" data-action="blockType" data-type="slots">Some times</button></div>
+                            <div id="slot-picker" hidden><p class="hint" style="margin-bottom:8px;">Tap the times to block</p><div class="slots" id="block-slot-grid"></div></div>
+                            <button type="button" class="btn btn-gold" data-action="saveBlock">Block</button>
+                        </div>
+                        <div class="card-box"><h2>Blocked now</h2><div id="current-blocks-list"></div></div>
+                    </div>
+
+                    <div id="venue-page" hidden>
+                        <div class="card-box">
+                            <h2>About your restaurant</h2><p>Guests see this when they open your restaurant.</p>
+                            <div class="field"><label for="prof-description-ar">Description in Arabic</label><textarea id="prof-description-ar" class="input" dir="rtl" rows="4" maxlength="2000"></textarea></div>
+                            <div class="field"><label for="prof-description">Description in English</label><textarea id="prof-description" class="input" dir="ltr" rows="4" maxlength="2000"></textarea></div>
+                            <div class="two"><div class="field"><label for="prof-phone">Phone shown to guests</label><input type="tel" id="prof-phone" class="input" dir="ltr" placeholder="+963 11 …"></div><div class="field"><label for="prof-map">Google Maps link</label><input type="url" id="prof-map" class="input" dir="ltr" placeholder="https://maps.app.goo.gl/…"></div></div>
+                        </div>
+                        <div class="card-box">
+                            <h2>Photos</h2><p>The first photo is the large one on your page, so your dining room works best. The picture on the list card is set by Tawelty.</p>
+                            <div class="photos" id="gallery-preview"></div>
+                            <input type="file" id="gallery-file" accept="image/*" multiple hidden>
+                            <button type="button" class="btn btn-dark" id="gallery-btn" data-action="pickFile" data-target="gallery-file">Upload photos</button>
+                            <div class="url-add"><input type="url" id="gallery-url" class="input" dir="ltr" placeholder="https://…" aria-label="Or paste a photo link"><button type="button" class="btn btn-quiet" data-action="addGalleryUrl">Add</button></div>
+                        </div>
+                        <div class="card-box">
+                            <h2>Menu</h2><p>Upload photos of your menu, or link to a PDF or web page.</p>
+                            <div class="photos" id="menu-preview"></div>
+                            <input type="file" id="menu-file" accept="image/*" multiple hidden>
+                            <button type="button" class="btn btn-dark" id="menu-btn" data-action="pickFile" data-target="menu-file">Upload menu photo</button>
+                            <div class="url-add" style="margin-bottom:16px;"><input type="url" id="menu-url" class="input" dir="ltr" placeholder="https://…" aria-label="Or paste a photo link"><button type="button" class="btn btn-quiet" data-action="addMenuUrl">Add</button></div>
+                            <div class="field"><label for="prof-menu-pdf">Menu link</label><input type="url" id="prof-menu-pdf" class="input" dir="ltr" placeholder="https://…"></div>
+                        </div>
+                        <div class="save-bar"><button type="button" class="btn btn-gold" id="btn-save-profile" data-action="saveProfile">Save page</button></div>
+                    </div>
+
+                    <div id="venue-events" hidden>
+                        <div class="card-box"><h2>Upcoming events</h2><div id="events-list"></div></div>
+                        <div class="card-box">
+                            <h2 style="margin-bottom:14px;">Add an event</h2>
+                            <div class="field"><label for="ev-type">Type</label><select id="ev-type" class="input"><option value="sport">Sports match</option><option value="cinema">Cinema or screening</option><option value="concert">Concert or live music</option><option value="other">Other event</option></select></div>
+                            <div class="two">
+                                <div class="field"><label for="ev-team1" id="label-team1">Team 1</label><input type="text" id="ev-team1" class="input" maxlength="60"></div>
+                                <div class="field"><label for="ev-team2" id="label-team2">Team 2</label><input type="text" id="ev-team2" class="input" maxlength="60"></div>
+                                <div class="field"><label for="ev-date">Date</label><input type="date" id="ev-date" class="input"></div>
+                                <div class="field"><label for="ev-time">Start time</label><input type="time" id="ev-time" class="input"></div>
+                                <div class="field"><label for="ev-emoji">Icon</label><select id="ev-emoji" class="input"><option value="⚽">⚽ Football</option><option value="🏀">🏀 Basketball</option><option value="🎾">🎾 Tennis</option><option value="🏉">🏉 Rugby</option><option value="🎬">🎬 Cinema</option><option value="🎵">🎵 Concert</option><option value="🎮">🎮 Gaming</option><option value="🎭">🎭 Theatre</option><option value="🏆">🏆 Other</option></select></div>
+                                <div class="field"><label for="ev-capacity">Seats</label><input type="number" id="ev-capacity" class="input" min="1" inputmode="numeric"></div>
+                            </div>
+                            <button type="button" class="btn btn-gold" data-action="addEvent">Add event</button>
+                        </div>
+                    </div>
+
+                    <div id="venue-account" hidden>
+                        <div class="card-box">
+                            <h2>Account</h2>
+                            <div class="row"><div><b>Signed in</b><span id="account-name" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="logout">Sign out</button></div>
+                            <div class="row"><div><b>Alert sound</b><span>A chime plays when a new request arrives. Keep this page open.</span></div><button type="button" class="btn btn-quiet" data-action="testSound">Test sound</button></div>
+                            <div class="row"><div><b>Language</b></div><a href="index_ar.html" class="btn btn-quiet" lang="ar">العربية</a></div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+            <div class="add-bar"><button type="button" class="btn" data-action="openSheet">Add a walk-in or phone booking</button></div>
         </div>
     </div>
 
-    <!-- ── DASHBOARD ── -->
-    <div id="dashboard-view" class="container hidden">
-
-        <div class="dash-header">
-            <div>
-                <div class="dash-logo">Tawelty<span>.</span></div>
-                <div id="manager-title">Loading…</div>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-                <a href="index_ar.html" class="lang-pill small" lang="ar">عربية</a>
-                <button type="button" class="btn-logout" data-action="logout">Sign Out</button>
-            </div>
-        </div>
-
-        <div class="view-tabs" role="tablist">
-            <button type="button" id="tab-active" class="tab-btn active" data-action="setView" data-view="active">🔴 Live</button>
-            <button type="button" id="tab-past" class="tab-btn" data-action="setView" data-view="past">Past</button>
-            <button type="button" id="tab-history" class="tab-btn" data-action="setView" data-view="history">Canceled</button>
-            <button type="button" id="tab-blocked" class="tab-btn" data-action="setView" data-view="blocked">🚫 Blocked</button>
-            <button type="button" id="tab-waitlist" class="tab-btn" data-action="setView" data-view="waitlist" style="color:var(--gold-dark); border:1.5px solid var(--border-gold);">⏳ Waitlist</button>
-            <button type="button" id="tab-profile" class="tab-btn" data-action="setView" data-view="profile" style="color:var(--blue); border:1.5px solid rgba(36,113,163,0.3);">✨ Profile</button>
-            <button type="button" id="btn-pause-today" class="tab-btn" data-action="togglePauseToday">⏸ Pause</button>
-        </div>
-
-        <div id="search-bar" style="margin-bottom:10px; position:relative;">
-            <input type="search" id="booking-search" placeholder="🔍 Search by name or phone…" aria-label="Search by name or phone…"
-                style="width:100%; padding:11px 16px; background:white; border:1.5px solid var(--border); border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:0.88rem; color:var(--text-main); outline:none; transition:border 0.2s; box-sizing:border-box;">
-        </div>
-        <div class="stats-grid">
-            <div class="time-card" id="current-hour-display" dir="ltr">--:--:--</div>
-            <div class="stat-card">
-                <span class="stat-val" id="live-guests">0</span>
-                <span class="stat-limit" id="max-guests">/ 0</span>
-                <span class="stat-label">Live Guests</span>
-            </div>
-            <div class="stat-card">
-                <span class="stat-val" id="live-tables">0</span>
-                <span class="stat-limit" id="max-tables">/ 0</span>
-                <span class="stat-label">Live Tables</span>
-            </div>
-        </div>
-
-        <div id="bookings-list" aria-live="polite">
-            <div class="empty-state"><div class="icon">⏳</div>Connecting…</div>
-        </div>
-
-        <!-- ── BLOCKED DATES PANEL ── -->
-        <div id="blocked-panel" class="hidden">
-            <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
-                <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">Manage Blocked Dates</div>
-                <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">Block full days or specific time slots — customers won't be able to book them online.</div>
-            </div>
-
-            <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:14px;">
-                <div style="font-size:0.65rem; font-weight:700; color:var(--gold-dark); text-transform:uppercase; letter-spacing:2px; margin-bottom:16px; display:flex; align-items:center; gap:8px;">
-                    <span style="width:3px; height:14px; background:var(--gold); border-radius:2px; display:inline-block;"></span>
-                    Add New Block
-                </div>
-
-                <label class="modal-label" for="block-date">Select Date</label>
-                <input type="date" id="block-date" class="modal-input" style="margin-bottom:14px;">
-
-                <label class="modal-label">Block Type</label>
-                <div style="display:flex; gap:8px; margin-bottom:14px;">
-                    <button type="button" id="block-type-full" class="tab-btn active" style="flex:1; border:1.5px solid var(--charcoal);" data-action="setBlockType" data-type="full">🚫 Full Day</button>
-                    <button type="button" id="block-type-slots" class="tab-btn" style="flex:1; border:1.5px solid var(--border);" data-action="setBlockType" data-type="slots">🕐 Specific Times</button>
-                </div>
-
-                <div id="slot-picker" class="hidden">
-                    <label class="modal-label">Select Time Slots to Block</label>
-                    <div id="block-slot-grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:14px;"></div>
-                </div>
-
-                <button type="button" data-action="saveBlock" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s;">Save Block</button>
-                <div id="block-save-msg" style="display:none; background:var(--green-pale); color:var(--green); border:1px solid rgba(39,174,96,0.25); padding:10px 14px; border-radius:var(--radius-sm); text-align:center; font-size:0.82rem; font-weight:600; margin-top:10px;"></div>
-            </div>
-
-            <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px;">
-                <div style="font-size:0.65rem; font-weight:700; color:var(--gold-dark); text-transform:uppercase; letter-spacing:2px; margin-bottom:16px; display:flex; align-items:center; gap:8px;">
-                    <span style="width:3px; height:14px; background:var(--gold); border-radius:2px; display:inline-block;"></span>
-                    Currently Blocked
-                </div>
-                <div id="current-blocks-list"></div>
-            </div>
-        </div>
-
-        <!-- ── WAITLIST PANEL ── -->
-        <div id="waitlist-panel" class="hidden">
-            <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
-                <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">Waitlist</div>
-                <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">Customers waiting for a slot to open up. Contact them via WhatsApp and mark as done.</div>
-            </div>
-            <div id="waitlist-container"></div>
-        </div>
-
-        <!-- ── PROFILE EDITOR PANEL ── -->
-        <div id="profile-panel" class="hidden">
-            <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
-                <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">Restaurant Profile</div>
-                <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">This is what customers see when they tap your restaurant. Keep it updated to attract more bookings.</div>
-            </div>
-
-            <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
-                <div class="section-title-staff">About Your Restaurant</div>
-
-                <label class="modal-label" for="prof-description">Description (English)</label>
-                <textarea id="prof-description" dir="ltr" class="prof-textarea" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:100px; margin-bottom:12px;" placeholder="Tell customers about your restaurant — atmosphere, specialties, history…" maxlength="2000"></textarea>
-
-                <label class="modal-label" for="prof-description-ar">Description (Arabic)</label>
-                <textarea id="prof-description-ar" dir="rtl" class="prof-textarea" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Cairo',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:100px; margin-bottom:12px;" placeholder="أخبر الزبائن عن مطعمك…" maxlength="2000"></textarea>
-
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                    <div>
-                        <label class="modal-label" for="prof-phone">Restaurant phone (shown to guests)</label>
-                        <input type="tel" id="prof-phone" class="modal-input" dir="ltr" placeholder="+963 11 …" style="margin-bottom:0;">
-                    </div>
-                    <div>
-                        <label class="modal-label" for="prof-map">Google Maps link</label>
-                        <input type="url" id="prof-map" class="modal-input" dir="ltr" placeholder="https://maps.app.goo.gl/…" style="margin-bottom:0;">
-                    </div>
-                </div>
-            </div>
-
-            <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
-                <div class="section-title-staff">Photo Gallery</div>
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Add as many photos as you like. The first photo becomes the big picture on your profile, so a photo of your dining room works best. The card image is set from the admin portal.</p>
-
-                <div id="gallery-preview" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;"></div>
-
-                <div style="display:flex; gap:8px;">
-                    <input type="url" id="prof-gallery-url" class="modal-input" placeholder="Paste image URL…" style="flex:1; margin-bottom:0;" dir="ltr">
-                    <input type="file" id="prof-gallery-file" accept="image/*" style="display:none;">
-                    <button type="button" class="btn-upload" id="gallery-upload-btn" data-action="pickFile" data-target="prof-gallery-file" aria-label="Upload photo">📁</button>
-                    <button type="button" style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" data-action="addGalleryUrl">Add</button>
-                </div>
-            </div>
-
-            <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
-                <div class="section-title-staff">Menu</div>
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Upload menu as images or add a link to your menu (PDF or web page).</p>
-
-                <div id="menu-preview" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
-
-                <label class="modal-label" for="prof-menu-url">Add Menu Image</label>
-                <div style="display:flex; gap:8px; margin-bottom:12px;">
-                    <input type="url" id="prof-menu-url" class="modal-input" placeholder="Paste menu image URL…" style="flex:1; margin-bottom:0;" dir="ltr">
-                    <input type="file" id="prof-menu-file" accept="image/*" style="display:none;">
-                    <button type="button" class="btn-upload" id="menu-upload-btn" data-action="pickFile" data-target="prof-menu-file" aria-label="Upload image">📁</button>
-                    <button type="button" style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" data-action="addMenuUrl">Add</button>
-                </div>
-
-                <label class="modal-label" for="prof-menu-pdf">Menu link (optional)</label>
-                <input type="url" id="prof-menu-pdf" class="modal-input" placeholder="https://…" style="margin-bottom:0;" dir="ltr">
-            </div>
-
-            <button type="button" id="btn-save-profile" data-action="saveProfile" style="width:100%; padding:14px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.9rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s; margin-bottom:8px;">Save Profile</button>
-            <div id="profile-save-msg" style="display:none; background:var(--green-pale); color:var(--green); border:1px solid rgba(39,174,96,0.25); padding:12px; border-radius:var(--radius-sm); text-align:center; font-size:0.82rem; font-weight:600;"></div>
-
-            <!-- MATCH SCHEDULE — fan zones only -->
-            <div id="staff-matches-section" style="display:none; margin-top:16px;">
-                <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
-                    <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">⚽ Match Schedule</div>
-                    <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">Manage upcoming matches. Customers will see these as booking options.</div>
-                </div>
-
-                <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
-                    <div class="section-title-staff">Upcoming Matches</div>
-                    <div id="staff-matches-list"></div>
-                </div>
-
-                <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
-                    <div class="section-title-staff">Add New Match / Event</div>
-
-                    <label class="modal-label" for="staff-match-type">Event Type</label>
-                    <select id="staff-match-type" class="modal-input" style="margin-bottom:12px;">
-                        <option value="sport">⚽ Sports Match</option>
-                        <option value="cinema">🎬 Cinema / Screening</option>
-                        <option value="concert">🎵 Concert / Live Music</option>
-                        <option value="other">🎯 Other Event</option>
-                    </select>
-
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
-                        <div>
-                            <label class="modal-label" id="label-team1" for="staff-match-team1">Team 1</label>
-                            <input type="text" id="staff-match-team1" class="modal-input" placeholder="e.g. France" maxlength="60">
-                        </div>
-                        <div id="team2-field">
-                            <label class="modal-label" id="label-team2" for="staff-match-team2">Team 2</label>
-                            <input type="text" id="staff-match-team2" class="modal-input" placeholder="e.g. Morocco" maxlength="60">
-                        </div>
-                    </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
-                        <div>
-                            <label class="modal-label" for="staff-match-date">Date</label>
-                            <input type="date" id="staff-match-date" class="modal-input">
-                        </div>
-                        <div>
-                            <label class="modal-label" for="staff-match-time">Kick-off Time</label>
-                            <input type="time" id="staff-match-time" class="modal-input">
-                        </div>
-                    </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
-                        <div>
-                            <label class="modal-label" for="staff-match-emoji">Icon</label>
-                            <select id="staff-match-emoji" class="modal-input">
-                                <option value="⚽">⚽ Football</option>
-                                <option value="🏀">🏀 Basketball</option>
-                                <option value="🎾">🎾 Tennis</option>
-                                <option value="🏉">🏉 Rugby</option>
-                                <option value="🎬">🎬 Cinema</option>
-                                <option value="🎵">🎵 Concert</option>
-                                <option value="🎮">🎮 Gaming</option>
-                                <option value="🎭">🎭 Theater</option>
-                                <option value="🏆">🏆 Other</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="modal-label" for="staff-match-capacity">Spots Available</label>
-                            <input type="number" id="staff-match-capacity" class="modal-input" placeholder="e.g. 50" min="1" inputmode="numeric">
-                        </div>
-                    </div>
-                    <button type="button" data-action="staffAddMatch" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer;">+ Add Match</button>
-                    <div id="staff-match-msg" style="display:none; margin-top:10px; text-align:center; font-size:0.78rem; font-weight:600; color:var(--green);"></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="action-bar">
-            <button type="button" class="btn-add" data-action="openModal" data-mode="add" aria-label="New Reservation">＋</button>
-        </div>
-
-        <audio id="notif-sound" preload="auto"></audio>
-    </div>
-
-    <!-- ── BOOKING MODAL ── -->
-    <div id="booking-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <div class="modal-content">
-            <h3 id="modal-title">New Reservation</h3>
-            <input type="hidden" id="edit-id">
-
-            <label class="modal-label" for="m-name">Guest Name</label>
-            <input type="text" id="m-name" class="modal-input" placeholder="Name" maxlength="80">
-
-            <label class="modal-label" style="margin-top:12px;" for="m-phone">Phone</label>
-            <input type="tel" id="m-phone" class="modal-input" placeholder="Phone number" dir="ltr">
-
-            <div id="m-match-row" style="display:none; margin-top:12px;">
-                <label class="modal-label" for="m-match">Match / Event</label>
-                <select id="m-match" class="modal-input">
-                    <option value="">Select a match…</option>
-                </select>
-            </div>
-
-            <div id="m-datetime-row">
-                <div class="modal-row">
-                    <div>
-                        <label class="modal-label" for="m-date">Date</label>
-                        <input type="date" id="m-date" class="modal-input">
-                    </div>
-                    <div>
-                        <label class="modal-label" for="m-time">Time</label>
-                        <select id="m-time" class="modal-input" dir="ltr"></select>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal-row">
-                <div>
-                    <label class="modal-label" for="m-guests">Guests</label>
-                    <input type="number" id="m-guests" class="modal-input" value="2" min="1" max="50" inputmode="numeric">
-                </div>
-                <div id="m-duration-row">
-                    <label class="modal-label" for="m-duration">Duration (hrs)</label>
-                    <input type="number" id="m-duration" class="modal-input" value="3" min="1" max="8" step="0.5" inputmode="decimal">
-                </div>
-            </div>
-
-            <button type="button" class="btn-save" data-action="saveBooking">Save Booking</button>
-            <button type="button" class="btn-modal-cancel" data-action="closeModal">Cancel</button>
+    <!-- BOOKING SHEET -->
+    <div id="booking-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" data-action="closeSheetBg">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeSheet" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="modal-title" style="margin-bottom:16px;"></h2>
+            <label class="check" id="m-now-row"><input type="checkbox" id="m-now">They’re here now, seat them</label>
+            <div class="field"><label for="m-guests">Guests</label><div class="qty" dir="ltr"><button type="button" data-action="qty" data-n="-1" aria-label="Fewer">−</button><input type="number" id="m-guests" class="input" min="1" max="50" inputmode="numeric"><button type="button" data-action="qty" data-n="1" aria-label="More">+</button></div></div>
+            <div class="field" id="m-match-row"><label for="m-match">Event</label><select id="m-match" class="input"></select></div>
+            <div class="two" id="m-when"><div class="field"><label for="m-date">Date</label><input type="date" id="m-date" class="input"></div><div class="field"><label for="m-time">Time</label><select id="m-time" class="input"></select></div></div>
+            <div class="field"><label for="m-name">Guest name <span class="opt">(optional)</span></label><input type="text" id="m-name" class="input" placeholder="Walk-in" maxlength="80"></div>
+            <div class="two"><div class="field"><label for="m-phone">Phone <span class="opt">(optional)</span></label><input type="tel" id="m-phone" class="input" dir="ltr" placeholder="0912 345 678" inputmode="tel"></div>
+            <div class="field" id="m-duration-row"><label for="m-duration">Hours</label><input type="number" id="m-duration" class="input" min="1" max="8" step="0.5" inputmode="decimal"></div></div>
+            <p class="hint" id="m-hint" style="margin-bottom:12px;"></p>
+            <button type="button" class="btn btn-gold" id="m-save" data-action="saveBooking">Save booking</button>
         </div>
     </div>
-
+    <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

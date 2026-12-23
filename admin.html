@@ -2,379 +2,184 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Admin Portal — Tawelty</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tawelty Admin</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://firebasestorage.googleapis.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://firebasestorage.googleapis.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="theme-color" content="#1C1917">
     <link rel="icon" href="img/icon-192.png">
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/site.css">
     <link rel="stylesheet" href="css/admin.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script type="module" src="js/admin.js"></script>
 </head>
 <body>
 
-<div class="page-wrap">
+    <form id="login-section" class="login" hidden>
+        <img src="img/logo.png" alt="Tawelty" width="232" height="145">
+        <h1>Admin sign in</h1>
+        <div class="field"><label for="email">Email</label><input type="email" id="email" class="input" placeholder="" autocomplete="username"></div>
+        <div class="field"><label for="password">Password</label><input type="password" id="password" class="input" placeholder="" autocomplete="current-password"></div>
+        <button type="submit" class="btn btn-gold" id="login-btn">Sign in</button>
+        <p id="login-error" class="err" role="alert" hidden></p>
+    </form>
 
-    <!-- ── LOGIN ── -->
-    <div id="login-section">
-        <div style="text-align:center; margin-bottom:28px;">
-            <div style="font-family:'Playfair Display',serif; font-size:1.4rem; color:var(--text-muted); letter-spacing:1px;">TAWELTY</div>
-        </div>
-        <div class="login-card">
-            <div class="login-logo">Admin<span>.</span></div>
-            <div class="login-eyebrow">Secure Portal Access</div>
-            <input type="email" id="email" placeholder="Admin email address">
-            <input type="password" id="password" placeholder="Password" >
-            <button type="button" class="btn-login" data-action="login">Enter Portal →</button>
-            <p id="login-error" class="error-msg hidden" style="margin-top:14px;"></p>
-        </div>
+    <div id="dashboard-section" class="app" hidden>
+        <div class="side"><div class="side-in">
+            <img src="img/logo.png" alt="Tawelty" class="side-logo" width="168" height="105">
+            <nav class="bottom-nav adm-nav" aria-label="Admin menu">
+                <button type="button" class="nav-tab active" data-nav="overview" data-action="setView" data-view="overview"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l8-8 8 8v8H4z"/></svg><span>Overview</span><span class="dot" id="dot-overview" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="venues" data-action="setView" data-view="venues"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M12 7v13M8 20h8"/></svg><span>Venues</span><span class="dot" id="dot-venues" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="requests" data-action="setView" data-view="requests"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/></svg><span>Requests</span><span class="dot" id="dot-requests" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="reports" data-action="setView" data-view="reports"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg><span>Reports</span><span class="dot" id="dot-reports" hidden></span></button>
+                <button type="button" class="nav-tab" data-nav="settings" data-action="setView" data-view="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span><span class="dot" id="dot-settings" hidden></span></button>
+            </nav>
+        </div></div>
+
+        <main class="main">
+            <!-- OVERVIEW -->
+            <section id="view-overview">
+                <div class="head"><h1>Overview</h1></div>
+                <div class="kpis" id="ov-kpis"></div>
+                <div class="box"><h2>Waiting for the restaurant</h2><p>Booking requests that nobody has answered yet. A call to the restaurant can save the booking.</p><div id="ov-waiting"></div></div>
+                <div class="box"><h2>Today by venue</h2><div id="ov-today"></div></div>
+            </section>
+
+            <!-- VENUES -->
+            <section id="view-venues" hidden>
+                <div class="head"><h1>Venues</h1><button type="button" class="btn btn-gold" data-action="newVenue">Add a venue</button></div>
+                <div class="venues" id="venues">
+                    <div class="v-list">
+                        <input type="search" id="v-search" class="input" placeholder="Find by name or area" aria-label="Find a venue">
+                        <div class="v-list" id="v-items"></div>
+                    </div>
+                    <div class="v-editor">
+                        <div class="box pick-msg" id="ed-empty"><img src="img/logo-mark.png" alt="">Choose a venue to edit it, or add a new one.</div>
+                        <div class="box" id="ed-box" hidden>
+                            <button type="button" class="link back-list" data-action="closeEditor">Back to all venues</button>
+                            <div class="ed-head"><h2 id="ed-title"></h2><button type="button" class="live-btn" id="ed-live" data-action="toggleLive"></button></div>
+                            <div class="from-req" id="ed-req" hidden></div>
+                            <div class="chips" id="ed-tabs">
+                                <button type="button" class="chip active" data-action="edTab" data-tab="basics">Basics</button>
+                                <button type="button" class="chip" data-action="edTab" data-tab="hours">Hours and tables</button>
+                                <button type="button" class="chip" data-action="edTab" data-tab="photos">Photo and menu</button>
+                                <button type="button" class="chip" data-action="edTab" data-tab="contact">Contact and links</button>
+                                <button type="button" class="chip" data-action="edTab" data-tab="logins">Staff logins</button>
+                            </div>
+
+                            <div id="ed-basics">
+                                <div class="two">
+                                    <div class="field"><label for="res-name">Name in English</label><input type="text" id="res-name" class="input" placeholder="Naranj" maxlength="100"></div>
+                                    <div class="field"><label for="res-name-ar">Name in Arabic</label><input type="text" id="res-name-ar" class="input" placeholder="نارنج" dir="rtl" maxlength="100"></div>
+                                    <div class="field"><label for="res-venue-type">Kind of place</label><select id="res-venue-type" class="input"><option value="restaurant">Restaurant or café</option><option value="fanzone">Fan zone or event venue</option></select></div>
+                                    <div class="field"><label for="res-city">City</label><select id="res-city" class="input"><option value="Damascus">Damascus (دمشق)</option><option value="Rif Damascus">Rif Damascus (ريف دمشق)</option><option value="Aleppo">Aleppo (حلب)</option><option value="Homs">Homs (حمص)</option><option value="Latakia">Latakia (اللاذقية)</option><option value="Tartus">Tartus (طرطوس)</option><option value="Hama">Hama (حماة)</option></select></div>
+                                    <div class="field"><label for="res-location">Area in English</label><input type="text" id="res-location" class="input" placeholder="Old City" maxlength="150"></div>
+                                    <div class="field"><label for="res-location-ar">Area in Arabic</label><input type="text" id="res-location-ar" class="input" placeholder="البلدة القديمة" dir="rtl" maxlength="150"></div>
+                                </div>
+                                <div class="two" id="cuisine-fields">
+                                    <div class="field"><label for="res-cuisine">Cuisine in English</label><input type="text" id="res-cuisine" class="input" placeholder="Syrian" ></div>
+                                    <div class="field"><label for="res-cuisine-ar">Cuisine in Arabic</label><input type="text" id="res-cuisine-ar" class="input" placeholder="سوري" dir="rtl"></div>
+                                </div>
+                                <div id="category-field" hidden><div class="field"><label for="res-category">Category shown on the card</label><input type="text" id="res-category" class="input" placeholder="Fan Zone" ></div></div>
+                                <div class="two"><div class="field"><label for="res-price">Price</label><input type="text" id="res-price" class="input" placeholder="$$" ><span class=hint>$, $$ or $$$ work with the site’s price filter.</span></div></div>
+                                <p class="sec-title">Booking button <span class="opt">(optional)</span></p>
+                                <div class="two">
+                                    <div class="field"><label for="res-btn-text">Text in English</label><input type="text" id="res-btn-text" class="input" placeholder="Reserve a table" maxlength="40"></div>
+                                    <div class="field"><label for="res-btn-text-ar">Text in Arabic</label><input type="text" id="res-btn-text-ar" class="input" placeholder="احجز طاولة" dir="rtl" maxlength="40"></div>
+                                </div>
+                            </div>
+
+                            <div id="ed-hours" hidden>
+                                <div class="three">
+                                    <div class="field"><label for="res-open">Opens at</label><select id="res-open" class="input"></select></div>
+                                    <div class="field"><label for="res-close">Closes at</label><select id="res-close" class="input"></select></div>
+                                    <div class="field"><label for="res-last-seating">Last booking</label><select id="res-last-seating" class="input"></select><span class=hint>The latest time a guest can book.</span></div>
+                                    <div class="field"><label for="res-capacity">Seats</label><input type="number" id="res-capacity" class="input" placeholder="40" min="1" inputmode="numeric"><span class=hint>Most guests at one time.</span></div>
+                                    <div class="field"><label for="res-tables">Tables</label><input type="number" id="res-tables" class="input" placeholder="10" min="1" inputmode="numeric"></div>
+                                    <div class="field"><label for="res-online-tables">Tables bookable online</label><input type="number" id="res-online-tables" class="input" placeholder="All of them" min="0" inputmode="numeric"><span class=hint>The rest stay for walk-ins.</span></div>
+                                    <div class="field"><label for="res-duration">Hours per visit</label><input type="number" id="res-duration" class="input" placeholder="3" min="0.5" max="8" step="0.5" inputmode="decimal"></div>
+                                    <div class="field"><label for="res-max-party">Largest online group</label><input type="number" id="res-max-party" class="input" placeholder="20" min="1" max="50" inputmode="numeric"></div>
+                                    <div class="field"><label for="res-vip">VIP after this many visits</label><input type="number" id="res-vip" class="input" placeholder="3" min="1" inputmode="numeric"></div>
+                                </div>
+                                <p class="hint">Closing after midnight isn’t supported yet. Use 12:00 AM (midnight).</p>
+                            </div>
+
+                            <div id="ed-photos" hidden>
+                                <p class="sec-title">Card photo</p>
+                                <div class="cover" id="cover"></div>
+                                <input type="file" id="image-file" accept="image/*" hidden>
+                                <div class="field"><label for="res-image">Upload a photo, or paste a link</label><div class="with-btn"><input type="text" id="res-image" class="input" dir="ltr" placeholder="https://…"><button type="button" class="btn btn-dark" id="image-btn" data-action="pickFile" data-target="image-file">Upload</button></div><span class="hint">This is the picture in the restaurant list. The restaurant adds its own gallery and menu photos in the staff portal.</span></div>
+                                <div class="field"><label for="res-description">Description in English</label><textarea id="res-description" class="input" rows="4" maxlength="2000"></textarea></div>
+                                <div class="field"><label for="res-description-ar">Description in Arabic</label><textarea id="res-description-ar" class="input" dir="rtl" rows="4" maxlength="2000"></textarea></div>
+                                <div class="field"><label for="res-menu-pdf">Menu link <span class="opt">(optional)</span></label><input type="url" id="res-menu-pdf" class="input" placeholder="https://…" dir="ltr"><span class=hint>A PDF or a web page.</span></div>
+                            </div>
+
+                            <div id="ed-contact" hidden>
+                                <div class="two">
+                                    <div class="field"><label for="res-phone">Phone shown to guests</label><input type="tel" id="res-phone" class="input" placeholder="+963 11 …" dir="ltr"></div>
+                                    <div class="field"><label for="res-map">Google Maps link</label><input type="url" id="res-map" class="input" placeholder="https://maps.app.goo.gl/…" dir="ltr"></div>
+                                </div>
+                                <div id="ed-links">
+                                    <p class="sec-title">Links to share</p>
+                                    <div class="row"><div><b>Straight to booking</b><span id="link-book" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="copyLink" data-from="link-book">Copy</button></div>
+                                    <div class="row"><div><b>Restaurant page</b><span id="link-page" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="copyLink" data-from="link-page">Copy</button></div>
+                                </div>
+                            </div>
+
+                            <div id="ed-logins" hidden>
+                                <div id="accounts-wrap"><p class="sec-title">People who can sign in</p><div id="accounts-list"></div><p class="sec-title" style="margin-top:20px;">Add a login</p></div>
+                                <div class="two">
+                                    <div class="field"><label for="mgr-username">Username</label><input type="text" id="mgr-username" class="input" placeholder="naranj_evening" autocomplete="off" autocapitalize="none" dir="ltr"><span class=hint>Letters, numbers, dots and underscores.</span></div>
+                                    <div class="field"><label for="mgr-pass">Password</label><input type="text" id="mgr-pass" class="input" placeholder="At least 6 characters" autocomplete="off" dir="ltr"></div>
+                                </div>
+                                <button type="button" class="btn btn-dark" id="btn-add-login" data-action="addLogin">Add login</button>
+                                <p class="hint" id="new-login-hint">This login is created together with the venue. Staff use it at taweltysy.com/staff.</p>
+                                <div id="delete-wrap" style="margin-top:26px;"><div class="row" style="border-top:1px solid var(--cream-dark);"><div><b>Delete this venue</b><span>Its past bookings stay in your reports. To take it off the site for a while, hide it instead.</span></div><button type="button" class="btn danger" data-action="deleteVenue">Delete</button></div></div>
+                            </div>
+
+                            <div class="ed-save"><button type="button" class="btn btn-gold" id="btn-save" data-action="saveVenue">Save changes</button><button type="button" class="btn btn-quiet" data-action="closeEditor">Cancel</button></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- REQUESTS -->
+            <section id="view-requests" hidden>
+                <div class="head"><h1>Requests</h1></div>
+                <p class="intro">Restaurants and cafés that filled in the Join us form. Accept fills in a new venue for you to finish.</p>
+                <div id="requests-list"></div>
+            </section>
+
+            <!-- REPORTS -->
+            <section id="view-reports" hidden>
+                <div class="head"><h1>Reports</h1><button type="button" class="btn btn-quiet" data-action="exportToCSV">Download for Excel</button></div>
+                <div class="two">
+                    <div class="field"><label for="rep-venue">Venue</label><select id="rep-venue" class="input"></select></div>
+                    <div class="field"><label for="rep-month">Period</label><select id="rep-month" class="input"></select></div>
+                </div>
+                <div class="kpis" id="rep-kpis"></div>
+                <div class="box"><h2>Busiest days</h2><p>Confirmed and seated bookings, by day of the week.</p><div class="bars" id="rep-bars"></div></div>
+                <div class="box"><h2>Guest reviews</h2><div class="revs" id="rep-reviews"></div></div>
+            </section>
+
+            <!-- SETTINGS -->
+            <section id="view-settings" hidden>
+                <div class="head"><h1>Settings</h1></div>
+                <div class="box"><h2>Home page photo</h2><p>Shown beside the table finder on laptops.</p>
+                    <div class="cover" id="hero-cover"></div>
+                    <input type="file" id="hero-file" accept="image/*" hidden>
+                    <div class="acts"><button type="button" class="btn btn-dark" data-action="pickFile" data-target="hero-file">Choose a photo</button><button type="button" class="btn btn-gold" id="btn-hero" data-action="saveHero" hidden>Save photo</button></div>
+                </div>
+                <div class="box"><h2>Prepare availability and reviews</h2><p>Copies upcoming bookings into the public availability list (no names or phone numbers) and publishes past reviews. Press it once after moving to the new database rules. It’s safe to press again.</p>
+                    <div class="acts"><button type="button" class="btn btn-dark" id="btn-prepare" data-action="prepareAll">Prepare availability and reviews</button></div><p id="prep-msg" role="status" style="margin:12px 0 0;"></p></div>
+                <div class="box"><h2>Account</h2><div class="row"><div><b>Signed in</b><span id="who"></span></div><button type="button" class="btn btn-quiet" data-action="logout">Sign out</button></div></div>
+                <div class="box"><h2>Erase all bookings</h2><p>Permanently deletes every booking, with its availability and published reviews. Only for clearing test data before launch.</p>
+                    <div class="acts"><button type="button" class="btn danger" id="btn-erase" data-action="clearAllData">Erase all bookings</button></div></div>
+            </section>
+        </main>
     </div>
-
-    <!-- ── DASHBOARD ── -->
-    <div id="dashboard-section" class="hidden">
-
-        <!-- Header -->
-        <div class="dash-header">
-            <div>
-                <div class="dash-logo">Tawelty<span>.</span></div>
-                <div class="dash-subtitle">Admin Portal</div>
-            </div>
-            <button type="button" class="btn-logout" data-action="logout">Sign Out</button>
-        </div>
-
-        <!-- FORM CARD -->
-        <div class="dashboard-card">
-            <h2 id="form-title" style="font-size:1.8rem; margin-bottom:4px;">Setup New Venue</h2>
-            <p style="color:var(--text-muted); font-size:0.82rem; margin-bottom:8px;">Fill in the details below to create a new restaurant on the platform.</p>
-
-            <div class="section-title">1 · Restaurant Details</div>
-
-            <div class="field-row" style="margin-top:0;">
-                <div>
-                    <label>Name (English)</label>
-                    <input type="text" id="res-name" placeholder="e.g. Naranj">
-                </div>
-                <div>
-                    <label>الاسم بالعربية</label>
-                    <input type="text" id="res-name-ar" placeholder="مثال: نارنج" style="text-align:right; direction:rtl;">
-                </div>
-            </div>
-
-            <label style="margin-top:14px;">City</label>
-            <select id="res-city">
-                <option value="Damascus" selected>Damascus (دمشق)</option>
-                <option value="Rif Damascus">Rif Damascus (ريف دمشق)</option>
-                <option value="Aleppo">Aleppo (حلب)</option>
-                <option value="Homs">Homs (حمص)</option>
-                <option value="Latakia">Latakia (اللاذقية)</option>
-                <option value="Tartus">Tartus (طرطوس)</option>
-                <option value="Hama">Hama (حماة)</option>
-            </select>
-
-            <div class="field-row" style="margin-top:14px;">
-                <div>
-                    <label>Area / Location</label>
-                    <input type="text" id="res-location" placeholder="e.g. Old City">
-                </div>
-                <div>
-                    <label>المنطقة بالعربية</label>
-                    <input type="text" id="res-location-ar" placeholder="مثال: البلدة القديمة" dir="rtl">
-                </div>
-            </div>
-
-            <label style="margin-top:14px;">Restaurant Image</label>
-            <div class="upload-row">
-                <input type="text" id="res-image" placeholder="Paste image URL — or upload →">
-                <input type="file" id="image-file-input" accept="image/*" style="display:none;" >
-                <button type="button" class="btn-upload" data-action="pickFile" data-target="image-file-input" id="btn-card-upload">📁 Upload</button>
-            </div>
-            <p id="upload-status" class="upload-status"></p>
-
-            <div class="field-row" style="margin-top:14px;">
-                <div>
-                    <label>Venue Type</label>
-                    <select id="res-venue-type" >
-                        <option value="restaurant">🍽 Restaurant</option>
-                        <option value="fanzone">⚽ Fan Zone / Event Venue</option>
-                    </select>
-                </div>
-                <div id="cuisine-field">
-                    <label>Cuisine</label>
-                    <input type="text" id="res-cuisine" placeholder="e.g. Syrian">
-                    <input type="text" id="res-cuisine-ar" placeholder="بالعربية: سوري" dir="rtl" style="margin-top:6px;">
-                </div>
-                <div id="category-field" style="display:none;">
-                    <label>Category <span style="color:var(--text-hint); font-weight:400; text-transform:none; letter-spacing:0; font-size:0.65rem;">shown on card</span></label>
-                    <input type="text" id="res-category" placeholder="e.g. Golden Zone, Sports Bar…">
-                </div>
-                <div>
-                    <label>Price Range</label>
-                    <input type="text" id="res-price" placeholder="e.g. $$$ or 20$ / 260,000 SYP">
-                </div>
-            </div>
-
-            <div class="field-row-3" style="margin-top:14px;">
-                <div>
-                    <label>Max Guests</label>
-                    <input type="number" id="res-capacity" placeholder="e.g. 40">
-                </div>
-                <div>
-                    <label>Total Tables</label>
-                    <input type="number" id="res-tables" placeholder="e.g. 100">
-                </div>
-                <div>
-                    <label>Online Tables <span style="color:var(--gold-dark); font-weight:400; text-transform:none; letter-spacing:0; font-size:0.65rem;">bookable online</span></label>
-                    <input type="number" id="res-online-tables" placeholder="e.g. 10">
-                </div>
-                <div>
-                    <label>Avg Duration (hrs)</label>
-                    <input type="number" id="res-duration" placeholder="e.g. 3" min="1">
-                </div>
-            </div>
-
-            <div class="field-row-3" style="margin-top:14px;">
-                <div>
-                    <label>Opens At</label>
-                    <input type="number" id="res-open" placeholder="e.g. 12" min="0" max="23">
-                </div>
-                <div>
-                    <label>Closes At</label>
-                    <input type="number" id="res-close" placeholder="e.g. 23 (24 = midnight)" min="1" max="24">
-                </div>
-                <div>
-                    <label>Last Seating <span style="color:var(--text-hint); font-weight:400; text-transform:none; letter-spacing:0; font-size:0.65rem;">optional, e.g. 21.5 = 9:30 PM</span></label>
-                    <input type="number" id="res-last-seating" placeholder="1 hour before closing" min="0" max="24" step="0.5">
-                </div>
-                <div>
-                    <label>Max Party Online</label>
-                    <input type="number" id="res-max-party" placeholder="e.g. 12" min="1" max="50">
-                </div>
-                <div>
-                    <label>VIP Threshold</label>
-                    <input type="number" id="res-vip" placeholder="e.g. 3" value="3" min="1">
-                </div>
-            </div>
-
-            <label style="margin-top:14px; color:var(--red);">Visibility (Kill Switch)</label>
-            <select id="res-isopen" class="select-danger">
-                <option value="true" selected>🟢 Active — Visible to Customers</option>
-                <option value="false">🔴 Hidden — Disabled</option>
-            </select>
-
-            <label style="margin-top:14px;">Booking Button Text <span style="color:var(--text-hint); font-weight:400; text-transform:none; letter-spacing:0; font-size:0.65rem;">optional — shown on customer card</span></label>
-            <div class="field-row" style="margin-top:0;">
-                <div>
-                    <label>English</label>
-                    <input type="text" id="res-btn-text" placeholder='e.g. Book a Bean Bag'>
-                </div>
-                <div>
-                    <label>العربية</label>
-                    <input type="text" id="res-btn-text-ar" placeholder='مثال: احجز بين باق' style="text-align:right; direction:rtl;">
-                </div>
-            </div>
-
-            <div class="section-title" style="margin-top:28px;">3 · Restaurant Profile</div>
-            <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.6;">Optional but recommended — this is what customers see on the restaurant profile page.</p>
-
-            <div class="field-row" style="margin-top:0;">
-                <div>
-                    <label>Restaurant Phone <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(tap to call)</span></label>
-                    <input type="tel" id="res-phone" placeholder="+963 11 …" dir="ltr">
-                </div>
-                <div>
-                    <label>Google Maps Link</label>
-                    <input type="url" id="res-map" placeholder="https://maps.app.goo.gl/…" dir="ltr">
-                </div>
-            </div>
-
-            <label style="margin-top:8px;">Description</label>
-            <textarea id="res-description" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:80px; transition:all 0.2s;" placeholder="About the restaurant — atmosphere, specialties, history…"></textarea>
-
-            <label style="margin-top:8px;">الوصف بالعربية</label>
-            <textarea id="res-description-ar" dir="rtl" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Cairo',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:80px;" placeholder="عن المطعم — الأجواء والتخصصات…"></textarea>
-
-            <label style="margin-top:8px;">Menu Link <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional: PDF or web menu)</span></label>
-            <input type="url" id="res-menu-pdf" placeholder="https://… link to the menu" dir="ltr">
-
-            <div id="manager-section">
-                <div class="section-title" style="margin-top:28px;">2 · Manager Login</div>
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.6;">
-                    The manager logs in using a <strong>username</strong> and password — no email needed.<br>
-                    The username is converted to <code style="background:var(--input-bg); padding:2px 6px; border-radius:4px; font-size:0.75rem;">username@tawelty.com</code> behind the scenes.
-                </p>
-                <label>Username <span style="color:var(--text-hint); font-weight:400; text-transform:none; letter-spacing:0;">(e.g. Askim_Morning)</span></label>
-                <input type="text" id="mgr-username" placeholder="e.g. Askim or Askim_Evening" autocomplete="off">
-                <div id="mgr-username-preview" style="font-size:0.72rem; color:var(--text-hint); margin-top:4px; margin-bottom:12px;"></div>
-                <label style="margin-top:4px;">Password</label>
-                <input type="text" id="mgr-pass" placeholder="Create a secure password">
-            </div>
-
-            <!-- ADD EXTRA ACCOUNT (shown after restaurant is created) -->
-            <div id="extra-account-section" style="display:none; margin-top:16px; background:var(--input-bg); border-radius:var(--radius-md); padding:18px; border:1px solid var(--border);">
-                <div style="font-size:0.72rem; font-weight:700; color:var(--gold-dark); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:12px;">➕ Add Another Manager Account</div>
-                <label>Restaurant Name <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(link to which restaurant)</span></label>
-                <input type="text" id="extra-res-name" placeholder="Must match existing restaurant name exactly">
-                <label style="margin-top:12px;">Username</label>
-                <input type="text" id="extra-username" placeholder="e.g. Askim_Evening" autocomplete="off" >
-                <div id="extra-username-preview" style="font-size:0.72rem; color:var(--text-hint); margin-top:4px; margin-bottom:12px;"></div>
-                <label style="margin-top:4px;">Password</label>
-                <input type="text" id="extra-pass" placeholder="Password for this account">
-                <button type="button" class="btn-primary btn-green" style="margin-top:14px;" data-action="createExtraAccount" id="btn-extra-create">+ Create Account</button>
-                <div id="extra-msg" style="display:none; margin-top:10px;" class="success-msg"></div>
-            </div>
-
-            <button type="button" id="btn-submit" class="btn-primary btn-gold" data-action="handleSubmit">+ Create Everything</button>
-            <button type="button" id="btn-cancel" class="btn-secondary" data-action="cancelEdit">Cancel Edit</button>
-            <button type="button" id="btn-add-account" class="btn-secondary" style="display:none; border-color:var(--green); color:var(--green);" data-action="toggleExtraAccount">➕ Add Another Account to a Restaurant</button>
-
-            <div id="msg" class="success-msg"></div>
-        </div>
-
-        <!-- GLOBAL SETTINGS -->
-        <div class="settings-box">
-            <h3>🌅 Homepage Background</h3>
-            <p>Upload a new hero image that appears on the customer-facing homepage.</p>
-            <div class="upload-row">
-                <input type="text" id="hero-image-text" placeholder="Upload image to replace background →" readonly>
-                <input type="file" id="hero-file-input" accept="image/*" style="display:none;" >
-                <button type="button" class="btn-upload" data-action="pickFile" data-target="hero-file-input">📁 Choose</button>
-            </div>
-            <p id="hero-upload-status" class="upload-status" style="color:rgba(255,255,255,0.5);"></p>
-            <button type="button" class="btn-primary btn-green" style="margin-top:14px;" data-action="saveHomepageSettings" id="btn-save-hero">✨ Save Background</button>
-        </div>
-
-        <!-- TABS -->
-        <div class="dashboard-card" style="padding:20px 24px;">
-            <div class="tab-row">
-                <button type="button" id="tab-venues" class="tab-btn active" data-action="switchAdminView" data-view="venues">🍽 Manage Venues</button>
-                <button type="button" id="tab-requests" class="tab-btn" data-action="switchAdminView" data-view="requests">📥 Requests<span id="requests-badge"></span></button>
-                <button type="button" id="tab-analytics" class="tab-btn" data-action="switchAdminView" data-view="analytics">📊 Analytics</button>
-            </div>
-
-            <!-- VENUES VIEW -->
-            <div id="view-venues">
-                <div id="restaurants-container" class="res-list">
-                    <p style="text-align:center; color:var(--text-hint); padding:20px 0; font-size:0.85rem;">Loading venues…</p>
-                </div>
-            </div>
-
-            <!-- REQUESTS VIEW -->
-            <div id="view-requests" class="hidden">
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.6;">Signups submitted from the "Join Us" form on the customer site. Accept to pre-fill the venue form above, then finish setting it up and submit as usual.</p>
-                <div id="requests-container" class="res-list">
-                    <p style="text-align:center; color:var(--text-hint); padding:20px 0; font-size:0.85rem;">Loading requests…</p>
-                </div>
-            </div>
-
-            <!-- ANALYTICS VIEW -->
-            <div id="view-analytics" class="hidden">
-
-                <div class="analytics-controls">
-                    <div>
-                        <label>Restaurant</label>
-                        <select id="analytics-res-select" ></select>
-                    </div>
-                    <button type="button" class="btn-primary btn-green" style="width:auto; padding:12px 20px; margin:0; flex-shrink:0;" data-action="exportToCSV">📥 Export CSV</button>
-                </div>
-
-                <div class="month-picker-box">
-                    <div class="year-header">
-                        <select id="picker-year" class="year-selector" ></select>
-                        <button type="button" id="btn-all-time" class="all-time-btn active" data-action="selectAllTime">All-Time</button>
-                    </div>
-                    <div id="month-grid" class="month-grid"></div>
-                    <input type="hidden" id="analytics-month-hidden" value="">
-                </div>
-
-                <div class="stats-grid">
-                    <div class="stat-box" style="border-bottom:3px solid var(--charcoal);">
-                        <h3>Total Bookings</h3>
-                        <div id="stat-total" class="stat-num">0</div>
-                        <div class="stat-sub">Overall Demand</div>
-                    </div>
-                    <div class="stat-box" style="border-bottom:3px solid var(--green);">
-                        <h3>Seated</h3>
-                        <div id="stat-seated" class="stat-num" style="color:var(--green);">0</div>
-                        <div id="stat-guests" class="stat-sub">0 Guests</div>
-                    </div>
-                    <div class="stat-box" style="border-bottom:3px solid var(--blue);">
-                        <h3>Upcoming</h3>
-                        <div id="stat-upcoming" class="stat-num" style="color:var(--blue);">0</div>
-                        <div class="stat-sub">Accepted / Future</div>
-                    </div>
-                    <div class="stat-box" style="border-bottom:3px solid var(--red);">
-                        <h3>No-Shows</h3>
-                        <div id="stat-noshow" class="stat-num" style="color:var(--red);">0</div>
-                        <div class="stat-sub">Ghosted</div>
-                    </div>
-                    <div class="stat-box" style="border-bottom:3px solid var(--orange);">
-                        <h3>Cancellations</h3>
-                        <div id="stat-cancel" class="stat-num" style="color:var(--orange);">0</div>
-                        <div class="stat-sub">Declined / Archived</div>
-                    </div>
-                </div>
-
-                <div class="chart-box">
-                    <h3>Traffic by Day of the Week (Seated + Upcoming)</h3>
-                    <canvas id="peakChart" height="150"></canvas>
-                </div>
-
-                <div class="chart-box">
-                    <h3>Customer Reviews</h3>
-                    <div id="reviews-container" style="max-height:320px; overflow-y:auto;">
-                        <p style="text-align:center; color:var(--text-hint); font-size:0.82rem; padding:20px 0;">No reviews yet.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- AVAILABILITY & REVIEWS -->
-        <div class="prep-box">
-            <h3>🔄 Prepare availability and reviews</h3>
-            <p>The booking page now reads times from a public "slots" list that holds no names or phone numbers, and reviews from a public "reviews" list. Press this once after uploading the new site and publishing the new Firestore rules. It copies every upcoming booking and every guest review into those lists. Staff portals keep them up to date after that, and you can press it again any time.</p>
-            <button type="button" class="btn-primary btn-gold" style="margin-top:0;" data-action="prepareAll" id="btn-prepare">🔄 Prepare availability and reviews</button>
-            <div id="prep-msg"></div>
-        </div>
-
-        <!-- DANGER ZONE -->
-        <div class="danger-box">
-            <h3>⚠️ Danger Zone</h3>
-            <p>This will permanently delete <strong>ALL reservations</strong>, with their availability slots and published reviews. Use this only to clear test data before going live.</p>
-            <button type="button" id="btn-reset-data" class="btn-primary btn-red" data-action="clearAllData" style="margin-top:0;">🧨 Erase All Test Bookings</button>
-        </div>
-
-    </div><!-- /dashboard -->
-
-    <!-- ACCOUNTS MODAL -->
-    <div id="accounts-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="accounts-modal-title" style="position:fixed; inset:0; background:rgba(20,16,12,0.7); backdrop-filter:blur(10px); z-index:999; justify-content:center; align-items:center;">
-        <div style="background:white; border-radius:var(--radius-xl); padding:32px; width:90%; max-width:460px; box-shadow:0 30px 80px rgba(0,0,0,0.25); max-height:90vh; overflow-y:auto; animation:modalIn 0.25s ease-out;">
-
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
-                <div>
-                    <h2 style="font-size:1.6rem;" id="accounts-modal-title">Manager Accounts</h2>
-                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;" id="accounts-modal-sub"></div>
-                </div>
-                <button type="button" data-action="closeAccountsPanel" aria-label="Close" style="background:var(--input-bg); border:none; width:32px; height:32px; border-radius:50%; cursor:pointer; font-size:1.1rem; color:var(--text-muted);">×</button>
-            </div>
-
-            <!-- Existing accounts list -->
-            <div class="section-title">Current Accounts</div>
-            <div id="accounts-list" style="margin-bottom:20px;">
-                <div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:16px 0;">Loading…</div>
-            </div>
-
-            <!-- Add new account -->
-            <div class="section-title">Add New Account</div>
-            <label>Username</label>
-            <input type="text" id="modal-new-username" class="input-field" placeholder="e.g. restaurant_evening" autocomplete="off"  style="margin-bottom:4px;">
-            <div id="modal-username-preview" style="font-size:0.72rem; color:var(--text-hint); margin-bottom:12px;"></div>
-            <label>Password</label>
-            <input type="text" id="modal-new-pass" class="input-field" placeholder="Password for this account">
-            <button type="button" class="btn-primary btn-green" style="margin-top:8px;" data-action="addAccountFromModal" id="btn-modal-add">+ Add Account</button>
-            <div id="modal-add-msg" style="display:none; margin-top:10px;" class="success-msg"></div>
-        </div>
-    </div>
-</div>
+    <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

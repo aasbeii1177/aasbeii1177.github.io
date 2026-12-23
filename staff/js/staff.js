@@ -1,67 +1,153 @@
 // Tawelty staff portal (staff/index.html and staff/index_ar.html).
+// Views: Today (new requests, arriving, seated), Calendar, Waitlist, Venue.
 import { app, db, ADMIN_EMAIL } from '../../js/fb-app.js';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../../js/fb-auth.js';
 import {
     collection, doc, getDoc, updateDoc, addDoc, query, where, onSnapshot, getDocs, deleteDoc, serverTimestamp
 } from '../../js/fb-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from '../../js/fb-storage.js';
-import { damascusNow, damascusDateStr, damascusHour, damascusMinute, damascusSecond, addDays } from '../../js/time.js';
-import { esc, safeUrl, bgUrl, waLink, formatDate, bindActions, $ } from '../../js/utils.js';
+import { damascusNow, damascusDateStr, damascusMinutes, addDays } from '../../js/time.js';
+import { esc, bgUrl, waLink, digitsOnly, formatDate, formatTime12, bindActions, $ } from '../../js/utils.js';
 import { syncBookings, clearOrphanSlots } from '../../js/sync.js';
+import { venueSettings, indexToTime, timeToIndex } from '../../js/booking-core.js';
 import { STAFF_STRINGS } from './i18n.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 const S = STAFF_STRINGS[LANG];
 const t = (key, vars = {}) => String(S[key] ?? STAFF_STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+const sep = LANG === 'ar' ? '، ' : ', ';
 
 const auth = getAuth(app);
 const storage = getStorage(app);
-const AUDIO_SRC = 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.m4a';
 
 const st = {
     restaurant: '',       // restaurant name (bookings are linked by name)
     restaurantAr: '',
     resId: null,          // restaurants/{id}
     res: null,            // restaurant document
-    maxGuests: 0, maxTables: 0, openTime: 12, closeTime: 22, vipThreshold: 3,
+    set: null,            // opening hours, seats and tables, with defaults
     bookings: [],         // [{ id, ...data }] from the live listener
-    view: 'active',
-    unsubscribe: null,
+    waitlist: [],
+    view: 'tonight', tab: '', calMode: 'upcoming', calDay: '', venueTab: 'blocks',
+    open: new Set(),      // bookings whose "More" buttons are showing
+    unsubscribe: [],
     explicitLogin: false,
-    blockType: 'full',
-    blockSlots: new Set(),
+    blockType: 'full', blockSlots: new Set(),
     gallery: [], menuImages: [],
     lastSweep: 0,
 };
 
-// ── AUTH ──
-function login() {
-    const raw = $('email').value.trim().toLowerCase().replace(/\s+/g, '_');
-    const pass = $('password').value;
-    const sound = $('notif-sound');
-    if (sound) { sound.play().catch(() => {}); sound.pause(); }
-    const email = raw.includes('@') ? raw : `${raw}@tawelty.com`;
-    st.explicitLogin = true;
-    signInWithEmailAndPassword(auth, email, pass).catch(() => {
-        st.explicitLogin = false;
-        showLoginMsg(t('loginFailed'));
+// ── WORDS ──
+function guestsText(n, lang = LANG) {
+    n = Number(n) || 0;
+    if (lang === 'en') return n === 1 ? '1 guest' : `${n} guests`;
+    if (n === 1) return 'ضيف واحد';
+    if (n === 2) return 'ضيفان';
+    return n <= 10 ? `${n} ضيوف` : `${n} ضيفاً`;
+}
+const timeText = (time) => formatTime12(time, LANG);
+function dayText(date, opts = { weekday: 'long', day: 'numeric', month: 'long' }) {
+    const today = damascusDateStr();
+    if (date === today) return t('today');
+    if (date === addDays(today, 1)) return t('tomorrow');
+    return formatDate(date, LANG, opts);
+}
+const toMinutes = (time) => { const [h, m] = String(time).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const isFan = () => !!(st.res && st.res.venueType === 'fanzone');
+const eventTitle = (m) => `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
+const byWhen = (a, b) => (a.date === b.date ? toMinutes(a.time) - toMinutes(b.time) : String(a.date).localeCompare(String(b.date)));
+
+// Phone numbers are kept as digits with the country code. 0912… typed by staff
+// becomes 963912…, so visits booked online and by phone count together.
+function normalPhone(raw) {
+    let d = digitsOnly(raw);
+    if (!d) return '';
+    if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('0')) d = '963' + d.slice(1);
+    else if (/^9\d{8}$/.test(d)) d = '963' + d;
+    return d;
+}
+// Walk-ins saved without a name read naturally in both languages.
+const nameOf = (b) => (!b.name || ['Walk-in', 'زبون حاضر'].includes(b.name) ? t('walkIn') : b.name);
+const hasPhone = (b) => !!digitsOnly(b.phone);
+
+// ── MESSAGES ──
+let toastTimer;
+function notify(text, action = null) {
+    const el = $('toast');
+    el.textContent = '';
+    const span = document.createElement('span');
+    span.textContent = text;
+    el.appendChild(span);
+    if (action) {
+        const b = document.createElement(action.href ? 'a' : 'button');
+        if (action.href) { b.href = action.href; b.target = '_blank'; b.rel = 'noopener'; } else b.type = 'button';
+        b.textContent = action.label;
+        b.addEventListener('click', () => { el.classList.remove('on'); if (action.run) action.run(); });
+        el.appendChild(b);
+    }
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), action ? 9000 : 4500);
+}
+const failed = (e) => { console.error(e); notify(t('error', { msg: e.message })); };
+
+// Phones sometimes block a window that opens after saving. If so, offer a button.
+function openWhatsApp(phone, message) {
+    const url = waLink(phone, message);
+    let win = null;
+    try { win = window.open(url, '_blank'); } catch { /* blocked */ }
+    if (!win) notify(t('waBlocked'), { label: t('openWa'), href: url });
+    return !!win;
+}
+
+// ── ALERT SOUND ── made in the browser, so it works without loading a file.
+let audio = null;
+function unlockSound() {
+    try {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state !== 'running') audio.resume();
+    } catch { /* no sound on this device */ }
+}
+function chime() {
+    unlockSound();
+    if (!audio) return;
+    [[880, 0], [1175, 0.18], [880, 0.6], [1175, 0.78]].forEach(([hz, at]) => {
+        const o = audio.createOscillator(), g = audio.createGain(), start = audio.currentTime + at;
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.exponentialRampToValueAtTime(0.5, start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+        o.connect(g).connect(audio.destination);
+        o.start(start);
+        o.stop(start + 0.5);
     });
 }
+document.addEventListener('pointerdown', unlockSound);
 
-function showLoginMsg(text) {
-    const msg = $('login-msg');
-    msg.textContent = text;
-    msg.classList.remove('hidden');
+// ── SIGN IN ──
+function login(e) {
+    e.preventDefault();
+    const raw = $('email').value.trim().toLowerCase().replace(/\s+/g, '_');
+    if (!raw || !$('password').value) return;
+    unlockSound();
+    st.explicitLogin = true;
+    $('login-msg').hidden = true;
+    $('login-btn').textContent = t('signingIn');
+    signInWithEmailAndPassword(auth, raw.includes('@') ? raw : `${raw}@tawelty.com`, $('password').value).catch(() => {
+        st.explicitLogin = false;
+        showLogin(t('loginFailed'));
+    });
 }
-
+function showLogin(msg = '') {
+    $('login-view').hidden = false;
+    $('dashboard-view').hidden = true;
+    $('login-btn').textContent = t('signIn');
+    if (msg) { $('login-msg').textContent = msg; $('login-msg').hidden = false; }
+}
 function logout() {
-    if (st.unsubscribe) st.unsubscribe();
+    st.unsubscribe.forEach(f => f());
     signOut(auth).then(() => window.location.reload());
-}
-
-function showLogin() {
-    $('login-view').classList.remove('hidden');
-    $('dashboard-view').classList.add('hidden');
 }
 
 onAuthStateChanged(auth, async (user) => {
@@ -69,75 +155,61 @@ onAuthStateChanged(auth, async (user) => {
     try {
         const managerSnap = await getDoc(doc(db, 'managers', user.email));
         if (!managerSnap.exists()) {
-            if (user.email === ADMIN_EMAIL) {
-                if (st.explicitLogin) { window.location.href = '../admin.html'; return; }
-                await signOut(auth);
-                return showLogin();
-            }
+            if (user.email === ADMIN_EMAIL && st.explicitLogin) { window.location.href = '../admin.html'; return; }
             await signOut(auth);
-            showLogin();
-            return showLoginMsg(t('noAccess'));
+            return showLogin(user.email === ADMIN_EMAIL ? '' : t('noAccess'));
         }
-
-        $('login-view').classList.add('hidden');
-        $('dashboard-view').classList.remove('hidden');
         st.restaurant = managerSnap.data().restaurant;
-        $('manager-title').textContent = st.restaurant;
-
+        $('account-name').textContent = managerSnap.data().username || user.email.replace('@tawelty.com', '');
         await loadResDoc();
-        if (st.res) {
-            const d = st.res;
-            st.restaurantAr = d.nameAr || st.restaurant;
-            if (LANG === 'ar') $('manager-title').textContent = st.restaurantAr;
-            st.maxGuests = d.capacity || 20;
-            st.maxTables = d.tables || 10;
-            st.openTime = d.openTime || 12;
-            st.closeTime = d.closeTime || 22;
-            st.vipThreshold = d.vipThreshold || 3;
-            $('max-guests').textContent = `/ ${st.maxGuests} ${t('cap')}`;
-            $('max-tables').textContent = `/ ${st.maxTables} ${t('tables')}`;
-            if ((d.closedDates || []).includes(damascusDateStr())) setPauseButton(true);
-        }
-        startRealtimeListener();
+        st.restaurantAr = (st.res && st.res.nameAr) || st.restaurant;
+        $('manager-title').textContent = LANG === 'ar' ? st.restaurantAr : st.restaurant;
+        $('tab-events').hidden = !isFan();
+        showPaused();
+        $('login-view').hidden = true;
+        $('dashboard-view').hidden = false;
+        ['new', 'arriving', 'seated'].forEach(k => { $(`list-${k}`).innerHTML = `<p class="none">${esc(t('loading'))}</p>`; });
+        listen();
+        tick();
     } catch (e) {
         console.error(e);
-        signOut(auth);
+        await signOut(auth);
+        showLogin(t('error', { msg: e.message }));
     }
 });
 
 async function loadResDoc() {
     if (!st.restaurant) return;
     const snap = await getDocs(query(collection(db, 'restaurants'), where('name', '==', st.restaurant)));
-    if (!snap.empty) {
-        st.resId = snap.docs[0].id;
-        st.res = snap.docs[0].data();
-    }
+    if (!snap.empty) { st.resId = snap.docs[0].id; st.res = snap.docs[0].data(); }
+    st.set = venueSettings(st.res || {});
 }
 
-// ── REALTIME BOOKINGS ──
-function startRealtimeListener() {
-    if (!st.restaurant) return;
-    const sound = $('notif-sound');
-    let firstLoad = true;
-    st.unsubscribe = onSnapshot(query(collection(db, 'reservations'), where('restaurant', '==', st.restaurant)), (snapshot) => {
+// ── LIVE BOOKINGS ──
+function listen() {
+    let first = true;
+    st.unsubscribe.push(onSnapshot(query(collection(db, 'reservations'), where('restaurant', '==', st.restaurant)), (snapshot) => {
         st.bookings = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        recalculateDashboard();
-        renderBookings();
-
-        if (!firstLoad) {
+        if (first) st.tab = group('new').length ? 'new' : 'arriving';
+        renderAll();
+        if (!first) {
             snapshot.docChanges().forEach((change) => {
-                if (change.type !== 'added') return;
                 const d = change.doc.data();
-                if (!d.archived && d.source !== 'Manager' && d.status === 'Pending') {
-                    sound.currentTime = 0;
-                    sound.play().catch(() => {});
-                    if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
-                }
+                if (change.type !== 'added' || d.archived || d.source === 'Manager' || d.status !== 'Pending') return;
+                chime();
+                if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
+                notify(t('newRequest', { name: d.name, guests: guestsText(d.persons) }));
             });
         }
-        firstLoad = false;
+        first = false;
         runSync();
-    });
+    }, (e) => { console.error(e); notify(t('offline')); }));
+
+    st.unsubscribe.push(onSnapshot(query(collection(db, 'waitlist'), where('restaurant', '==', st.restaurant)), (snap) => {
+        st.waitlist = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.date >= damascusDateStr()).sort(byWhen);
+        renderWaitlist();
+        badge('waitlist', st.waitlist.length);
+    }, (e) => console.error(e)));
 }
 
 // Keeps the public availability (slots) and reviews in step with the bookings.
@@ -161,579 +233,525 @@ async function runSync() {
     }
 }
 
-// Visit history for the badges, worked out from this restaurant's own bookings.
-function historyFor(phone) {
-    const out = { cancels: 0, noShows: 0, successes: 0 };
-    if (!phone || phone === 'N/A') return out;
-    const cutoff = addDays(damascusDateStr(), -90);
-    st.bookings.forEach(b => {
-        if (b.phone !== phone) return;
-        if (['Accepted', 'Seated', 'Finished'].includes(b.status)) out.successes++;
-        if (b.date && b.date >= cutoff) {
-            if (b.status === 'No-Show') out.noShows++;
-            else if (b.archived === true || b.status === 'Declined') out.cancels++;
+// Visit history, worked out from this restaurant's own bookings.
+function historyFor(b) {
+    const out = { cancels: 0, noShows: 0, visits: 0 };
+    const phone = normalPhone(b.phone);
+    if (!phone) return out;
+    const today = damascusDateStr(), cutoff = addDays(today, -90);
+    st.bookings.forEach(x => {
+        if (x.id === b.id || normalPhone(x.phone) !== phone) return;
+        if (!x.archived && (['Seated', 'Finished'].includes(x.status) || (x.status === 'Accepted' && x.date < today))) out.visits++;
+        if (x.date >= cutoff) {
+            if (x.status === 'No-Show') out.noShows++;
+            else if (x.archived === true && x.cancelledBy === 'guest') out.cancels++;
         }
     });
     return out;
 }
 
-function setPauseButton(paused) {
-    const btn = $('btn-pause-today');
-    btn.textContent = paused ? t('reopenToday') : t('pause');
-    btn.classList.toggle('paused', paused);
-}
-
-async function togglePauseToday() {
-    if (!st.resId) return;
-    const btn = $('btn-pause-today');
-    const original = btn.textContent;
-    btn.textContent = t('wait');
-    try {
-        const fresh = await getDoc(doc(db, 'restaurants', st.resId));
-        const today = damascusDateStr();
-        let closedDates = (fresh.data().closedDates || []);
-        if (closedDates.includes(today)) {
-            closedDates = closedDates.filter(d => d !== today);
-            await updateDoc(doc(db, 'restaurants', st.resId), { closedDates });
-            setPauseButton(false);
-            alert(t('reopened'));
-        } else if (confirm(t('confirmPause'))) {
-            closedDates = [...closedDates, today];
-            await updateDoc(doc(db, 'restaurants', st.resId), { closedDates });
-            setPauseButton(true);
-            alert(t('paused'));
-        } else {
-            btn.textContent = original;
-        }
-        if (st.res) st.res.closedDates = closedDates;
-    } catch (e) {
-        console.error(e);
-        alert(t('statusError'));
-        btn.textContent = original;
-    }
-}
-
-function recalculateDashboard() {
-    const h = damascusHour();
-    const m = String(damascusMinute()).padStart(2, '0');
-    const s = String(damascusSecond()).padStart(2, '0');
-    $('current-hour-display').textContent = `${h}:${m}:${s}`;
-    if (!st.bookings) return;
-
-    let liveGuests = 0, liveTables = 0;
-    const today = damascusDateStr();
-    const nowMinutes = h * 60 + damascusMinute();
-    st.bookings.forEach(b => {
-        if (b.date !== today || b.archived) return;
-        const persons = parseInt(b.persons, 10) || 0;
-        if (b.status === 'Seated') {
-            liveGuests += persons; liveTables += Math.ceil(persons / 4);
-        } else if (b.status === 'Accepted') {
-            const [sh, sm] = String(b.time).split(':').map(Number);
-            const start = sh * 60 + (sm || 0);
-            const end = start + (Number(b.duration) || 3) * 60;
-            if (nowMinutes >= start && nowMinutes < end) { liveGuests += persons; liveTables += Math.ceil(persons / 4); }
-        }
+// Seats already promised while this booking would be sitting.
+function seatsDuring(b) {
+    const from = toMinutes(b.time), to = from + (Number(b.duration) || 3) * 60;
+    let n = 0;
+    st.bookings.forEach(x => {
+        if (x.id === b.id || x.archived || x.date !== b.date || !['Accepted', 'Seated'].includes(x.status)) return;
+        const s = toMinutes(x.time);
+        if (s < to && s + (Number(x.duration) || 3) * 60 > from) n += parseInt(x.persons, 10) || 0;
     });
-    const gEl = $('live-guests');
-    gEl.textContent = liveGuests;
-    $('live-tables').textContent = liveTables;
-    gEl.style.color = liveGuests >= st.maxGuests ? 'var(--red)' : liveGuests >= st.maxGuests * 0.8 ? 'var(--orange)' : 'var(--text-main)';
+    return n;
 }
+
+// ── TOP BAR ──
+function badge(view, n) { const el = $(`dot-${view}`); el.hidden = !n; el.textContent = n; }
+
+function tick() {
+    $('clock').textContent = `${formatDate(damascusDateStr(), LANG, LANG === 'ar' ? { day: 'numeric', month: 'long' } : undefined)}${sep}${timeText(`${damascusNow().getUTCHours()}:${damascusNow().getUTCMinutes()}`)}`;
+    if (!st.set) return;
+    let guests = 0, tables = 0;
+    const today = damascusDateStr(), now = damascusMinutes();
+    st.bookings.forEach(b => {
+        if (b.archived) return;
+        const persons = parseInt(b.persons, 10) || 0;
+        const start = toMinutes(b.time);
+        const here = b.status === 'Seated' && b.date >= addDays(today, -1);
+        const due = b.status === 'Accepted' && b.date === today && now >= start && now < start + (Number(b.duration) || 3) * 60;
+        if (here || due) { guests += persons; tables += Math.ceil(persons / 4); }
+    });
+    $('live-seats').textContent = t('seatsNow', { n: guests, max: st.set.capacity });
+    $('live-tables').textContent = t('tablesNow', { n: tables, max: st.set.tables });
+    $('meter').style.width = `${Math.min(100, (guests / (st.set.capacity || 1)) * 100)}%`;
+    $('meter').classList.toggle('full', guests >= st.set.capacity);
+}
+
+function showPaused() {
+    const on = !!(st.res && (st.res.closedDates || []).includes(damascusDateStr()));
+    $('btn-pause').textContent = t(on ? 'reopen' : 'pause');
+    $('paused-note').hidden = !on;
+}
+
+async function togglePause() {
+    if (!st.resId) return notify(t('notLoaded'));
+    const btn = $('btn-pause');
+    btn.disabled = true;
+    try {
+        const today = damascusDateStr();
+        let closedDates = (await getDoc(doc(db, 'restaurants', st.resId))).data().closedDates || [];
+        const on = closedDates.includes(today);
+        if (!on && !confirm(t('confirmPause'))) return;
+        closedDates = on ? closedDates.filter(d => d !== today) : [...closedDates, today];
+        await updateDoc(doc(db, 'restaurants', st.resId), { closedDates });
+        st.res.closedDates = closedDates;
+        notify(t(on ? 'reopened' : 'paused'));
+        showPaused();
+        renderBlocks();
+    } catch (e) { failed(e); } finally { btn.disabled = false; }
+}
+
+// ── TODAY ──
+function group(k) {
+    const today = damascusDateStr();
+    const test = {
+        new: (b) => b.status === 'Pending' && b.date >= today,
+        arriving: (b) => b.status === 'Accepted' && b.date === today,
+        seated: (b) => b.status === 'Seated',
+    }[k];
+    return st.bookings.filter(b => !b.archived && test(b)).sort(byWhen);
+}
+
+function renderAll() {
+    renderToday();
+    if (st.view === 'calendar') renderCalendar();
+    tick();
+}
+
+function renderToday() {
+    ['new', 'arriving', 'seated'].forEach(k => {
+        const items = group(k);
+        const guests = items.reduce((n, b) => n + (parseInt(b.persons, 10) || 0), 0);
+        $(`n-${k}`).textContent = items.length;
+        $(`w-${k}`).textContent = k === 'new' ? items.length : `${items.length} · ${guestsText(guests)}`;
+        $(`col-${k}`).classList.toggle('on', st.tab === k);
+        const tab = document.querySelector(`.count[data-tab="${k}"]`);
+        tab.classList.toggle('on', st.tab === k);
+        tab.classList.toggle('hot', k === 'new' && items.length > 0 && st.tab !== k);
+        tab.setAttribute('aria-pressed', String(st.tab === k));
+        $(`list-${k}`).innerHTML = items.length ? items.map(b => card(b)).join('')
+            : `<p class="none">${esc(t({ new: 'noneNew', arriving: 'noneArriving', seated: 'noneSeated' }[k]))}</p>`;
+    });
+    const n = group('new').length;
+    badge('tonight', n);
+    document.title = `${n ? `(${n}) ` : ''}${st.restaurant || 'Tawelty Staff'}`;
+}
+
+const STATUS = {
+    Pending: ['sPending', 'vip'], Accepted: ['sAccepted', 'ok'], Seated: ['sSeated', 'ok'], Finished: ['sFinished', ''],
+    'No-Show': ['sNoShow', 'bad'], Declined: ['sDeclined', ''], Cancelled: ['sCancelled', ''],
+};
+
+function card(b, { showStatus = false } = {}) {
+    const today = damascusDateStr();
+    const id = esc(b.id);
+    const off = b.archived || b.status === 'Declined';
+    const start = toMinutes(b.time), now = damascusMinutes();
+
+    let when = '';
+    if (!showStatus && b.status === 'Pending') when = dayText(b.date, { weekday: 'short', day: 'numeric', month: 'short' });
+    else if (b.status === 'Accepted' && b.date === today && !off) {
+        if (now >= start + 5) when = t('late', { n: now - start });
+        else if (start - now <= 60) when = t('inMin', { n: Math.max(0, start - now) });
+    } else if (b.status === 'Seated') when = t('until', { time: timeText(indexToTime(Math.min(48, timeToIndex(b.time) + Math.round((Number(b.duration) || 3) * 2)))) });
+
+    const h = off ? { visits: 0, noShows: 0, cancels: 0 } : historyFor(b);
+    const tags = [];
+    if (showStatus) {
+        const [key, cls] = off ? [b.cancelledBy === 'guest' ? 'sGuest' : b.status === 'Declined' ? 'sDeclined' : 'sCancelled', ''] : (STATUS[b.status] || ['sPending', '']);
+        tags.push([t(key), cls]);
+    }
+    if (h.visits >= ((st.res && st.res.vipThreshold) || 3)) tags.push([t('vip', { n: h.visits }), 'vip']);
+    else if (h.visits) tags.push([h.visits === 1 ? t('oneVisit') : t('visits', { n: h.visits }), '']);
+    if (h.noShows) tags.push([h.noShows === 1 ? t('oneNoShow') : t('noShows', { n: h.noShows }), 'bad']);
+    if (h.cancels >= 3) tags.push([t('cancels', { n: h.cancels }), 'bad']);
+    if (b.isReviewed) tags.push([t('rated', { n: Number(b.rating) || 0 }), 'vip']);
+
+    // Is there room? Shown while deciding on a request.
+    let room = '';
+    if (b.status === 'Pending' && !off && !isFan() && st.set) {
+        const n = seatsDuring(b), over = n + (parseInt(b.persons, 10) || 0) > st.set.capacity;
+        room = `<p class="${over ? 'warn' : ''}">${esc(t(over ? 'over' : 'room', { n, max: st.set.capacity }))}</p>`;
+    }
+
+    const btn = (cls, status, label) => `<button type="button" class="btn ${cls}" data-action="status" data-id="${id}" data-status="${status}">${esc(label)}</button>`;
+    let main = '';
+    if (!off) {
+        if (b.status === 'Pending') main = btn('btn-gold big', 'Accepted', t('accept')) + btn('btn-quiet', 'Declined', t('decline'));
+        else if (b.status === 'Accepted' && b.date === today) main = btn('btn-dark big', 'Seated', t(isFan() ? 'checkIn' : 'seat')) + btn('btn-quiet', 'No-Show', t('noShow'));
+        else if (b.status === 'Accepted' && b.date < today) main = btn('btn-quiet', 'Finished', t('came')) + btn('btn-quiet', 'No-Show', t('noShow'));
+        else if (b.status === 'Seated') main = btn('btn-dark big', 'Finished', t('finish'));
+    }
+    const extra = [];
+    if (hasPhone(b)) {
+        extra.push(`<a class="btn btn-quiet" href="tel:${digitsOnly(b.phone).startsWith('0') ? '' : '+'}${digitsOnly(b.phone)}">${esc(t('call'))}</a>`);
+        if (!off && b.status === 'Accepted' && b.date >= today) extra.push(`<button type="button" class="btn btn-quiet" data-action="reminder" data-id="${id}">${esc(t('reminder'))}</button>`);
+        if (!off && b.date < today && ['Accepted', 'Seated', 'Finished'].includes(b.status) && !b.isReviewed) extra.push(`<button type="button" class="btn btn-quiet" data-action="askReview" data-id="${id}">${esc(t('askReview'))}</button>`);
+    }
+    if (!off) {
+        extra.push(`<button type="button" class="btn btn-quiet" data-action="editBooking" data-id="${id}">${esc(t('edit'))}</button>`);
+        if (['Pending', 'Accepted'].includes(b.status)) extra.push(`<button type="button" class="btn danger" data-action="archive" data-id="${id}">${esc(t('cancel'))}</button>`);
+    }
+    const isOpen = st.open.has(b.id);
+    const dots = extra.length ? `<button type="button" class="btn btn-quiet ${main ? 'dots' : ''}" data-action="toggleMore" data-id="${id}" aria-expanded="${isOpen}" aria-label="${esc(t('more'))}">${main ? '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg>' : esc(t('more'))}</button>` : '';
+    const from = b.source === 'Manager' ? t('byStaff') : b.source === 'Waitlist' ? t('viaWaitlist') : '';
+
+    return `
+    <article class="bk ${off ? 'dim' : ''}">
+        <div class="bk-top"><h3>${esc(nameOf(b))}</h3><div class="bk-time">${esc(timeText(b.time))}${when ? `<small>${esc(when)}</small>` : ''}</div></div>
+        <p class="strong">${esc(guestsText(b.persons))}${hasPhone(b) ? `${sep}<span dir="ltr">${esc(b.phone)}</span>` : ''}</p>
+        ${b.matchName ? `<p class="strong">${esc(b.matchName)}</p>` : ''}
+        ${from && showStatus ? `<p>${esc(from)}</p>` : ''}
+        ${room}
+        ${tags.length ? `<div class="tags">${tags.map(([l, c]) => `<span class="tag ${c}">${esc(l)}</span>`).join('')}</div>` : ''}
+        ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}
+        ${b.isReviewed && b.reviewText ? `<p class="note">${esc(b.reviewText)}</p>` : ''}
+        ${main || dots ? `<div class="acts">${main}${dots}</div>` : ''}
+        ${isOpen && extra.length ? `<div class="more">${extra.join('')}</div>` : ''}
+    </article>`;
+}
+
+// ── CALENDAR ──
+function renderCalendar() {
+    const today = damascusDateStr();
+    const q = $('booking-search').value.trim().toLowerCase();
+    const live = st.bookings.filter(b => !b.archived && b.status !== 'Declined');
+    document.querySelectorAll('#cal-modes .chip').forEach(c => c.classList.toggle('active', !q && c.dataset.mode === st.calMode));
+    $('cal-days').hidden = !!q || st.calMode !== 'upcoming';
+
+    const perDay = {};
+    live.forEach(b => { perDay[b.date] = (perDay[b.date] || 0) + 1; });
+    const closed = (st.res && st.res.closedDates) || [];
+    let strip = '';
+    for (let i = 0; i < 21; i++) {
+        const d = addDays(today, i);
+        const sub = closed.includes(d) ? t('closedDay') : perDay[d] || '–';
+        strip += `<button type="button" class="pick ${st.calDay === d ? 'selected' : ''}" data-action="calDay" data-date="${d}" aria-pressed="${st.calDay === d}"><span>${esc(i < 2 ? dayText(d) : formatDate(d, LANG, { weekday: 'short' }))}</span><b>${Number(d.slice(8))}</b><span>${esc(sub)}</span></button>`;
+    }
+    const keep = $('strip').scrollLeft;
+    $('strip').innerHTML = strip;
+    $('strip').scrollLeft = keep;
+
+    let items;
+    if (q) {
+        const qd = digitsOnly(q).replace(/^0+/, '');
+        items = st.bookings.filter(b => [b.name, b.phone, b.matchName, b.note].some(v => String(v || '').toLowerCase().includes(q)) || (qd.length >= 4 && digitsOnly(b.phone).includes(qd)));
+    } else if (st.calMode === 'past') items = live.filter(b => b.date < today);
+    else if (st.calMode === 'cancelled') items = st.bookings.filter(b => b.archived || b.status === 'Declined');
+    else items = live.filter(b => (st.calDay ? b.date === st.calDay : b.date >= today));
+    const newestFirst = q || st.calMode !== 'upcoming';
+    items.sort((a, b) => (newestFirst && a.date !== b.date ? String(b.date).localeCompare(String(a.date)) : byWhen(a, b)));
+
+    let html = '', last = null;
+    items.slice(0, 200).forEach(b => {
+        if (b.date !== last) {
+            const all = items.filter(x => x.date === b.date);
+            const guests = all.reduce((n, x) => n + (parseInt(x.persons, 10) || 0), 0);
+            html += `<h2 class="day-head" style="font-family:inherit;">${esc(dayText(b.date))}<span>${esc((all.length === 1 ? t('nBooking') : t('nBookings', { n: all.length })) + sep + guestsText(guests))}</span></h2>`;
+            last = b.date;
+        }
+        html += card(b, { showStatus: true });
+    });
+    $('list-calendar').innerHTML = html || `<p class="none">${esc(q ? t('noneSearch', { q }) : t('noneCalendar'))}</p>`;
+}
+
+// ── CHANGING A BOOKING ──
+const findBooking = (id) => st.bookings.find(b => b.id === id);
 
 // Private link the guest uses to see, cancel or review their booking.
 function bookingLink(b) {
-    const page = b.lang === 'ar' ? '../index_ar.html' : '../';
-    const url = new URL(page, location.href);
+    const url = new URL(b.lang === 'ar' ? '../index_ar.html' : '../', location.href);
     url.search = `?booking=${b.id}`;
     return url.href;
 }
+// The facts every WhatsApp message needs, in both languages.
+const facts = (b) => ({
+    ar: st.restaurantAr || st.restaurant, link: bookingLink(b),
+    en1: `${formatDate(b.date, 'en', { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime12(b.time, 'en')}`,
+    ar1: `${formatDate(b.date, 'ar', { weekday: 'long', day: 'numeric', month: 'long' })} الساعة ${formatTime12(b.time, 'ar')}`,
+    gEn: guestsText(b.persons, 'en'), gAr: guestsText(b.persons, 'ar'),
+});
+const acceptedMsg = (b) => { const f = facts(b); return `Hello ${b.name}, your booking at ${st.restaurant} is CONFIRMED ✅\n${f.en1}, ${f.gEn}.\nSee or cancel it: ${f.link}\n\nمرحباً ${b.name}، تم تأكيد حجزك في ${f.ar} ✅\n${f.ar1}، ${f.gAr}.\nلعرض الحجز أو إلغائه: ${f.link}`; };
+const declinedMsg = (b) => { const f = facts(b); return `Hello ${b.name}, we're sorry, ${st.restaurant} can't take your booking for ${f.en1}. We hope to welcome you another time.\n\nمرحباً ${b.name}، نعتذر، لا يستطيع ${f.ar} استقبال حجزك ${f.ar1}. نتمنى أن نستقبلك في وقت آخر.`; };
+const reminderMsg = (b) => { const f = facts(b); return `Hi ${b.name}, a reminder of your booking at ${st.restaurant}: ${f.en1}, ${f.gEn}. We look forward to seeing you!\nYour booking: ${f.link}\n\nمرحباً ${b.name}، نذكرك بحجزك في ${f.ar}: ${f.ar1}، ${f.gAr}. نتطلع لرؤيتك!\nحجزك: ${f.link}`; };
+const reviewMsg = (b) => { const f = facts(b); return `Hi ${b.name}, thank you for visiting ${st.restaurant}! We'd love to hear how it was: ${f.link}\n\nمرحباً ${b.name}، شكراً لزيارتك ${f.ar}! يسعدنا سماع رأيك: ${f.link}`; };
 
-function renderBookings() {
-    const list = $('bookings-list');
-    const today = damascusDateStr();
-    const items = st.bookings.filter(d => {
-        if (st.view === 'active') {
-            return d.status === 'Seated' || (!d.archived && (d.status === 'Pending' || d.status === 'Accepted') && d.date >= today);
-        }
-        if (st.view === 'past') {
-            return !d.archived && d.status !== 'Declined' && d.status !== 'Seated' && (d.status === 'Finished' || d.status === 'No-Show' || d.date < today);
-        }
-        if (st.view === 'history') return d.archived || d.status === 'Declined';
-        return false;
-    });
-
-    if (!items.length) {
-        const viewName = { active: t('viewActive'), past: t('viewPast'), history: t('viewHistory') }[st.view] || '';
-        list.innerHTML = `<div class="empty-state"><div class="icon">📋</div>${esc(t('noBookings', { view: viewName }))}</div>`;
-        return;
-    }
-
-    items.sort((a, b) => {
-        if (a.date !== b.date) return st.view === 'active' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date);
-        return toMinutes(a.time) - toMinutes(b.time);
-    });
-
-    let html = '', lastDate = null;
-    for (const b of items) {
-        if (b.date !== lastDate) {
-            html += `<div class="date-header">${esc(formatDate(b.date, LANG, { weekday: 'short', day: 'numeric', month: 'short' }))}</div>`;
-            lastDate = b.date;
-        }
-        const history = historyFor(b.phone);
-        let badges = `<div class='badges-row'>`;
-        if (history.successes >= st.vipThreshold) badges += `<div class="vip-badge">${esc(t('vip', { n: history.successes }))}</div>`;
-        if (history.noShows >= 2) badges += `<div class="red-flag">${esc(t('noShows', { n: history.noShows }))}</div>`;
-        else if (history.cancels >= 3) badges += `<div class="yellow-flag">${esc(t('cancels', { n: history.cancels }))}</div>`;
-        badges += '</div>';
-
-        const id = esc(b.id);
-        let buttons = '';
-        if (st.view === 'active' || st.view === 'past') {
-            if (b.status === 'Pending') {
-                buttons = `<div class="btn-decision-row">
-                    <button type="button" class="btn-decision btn-accept" data-action="status" data-id="${id}" data-status="Accepted">${esc(t('accept'))}</button>
-                    <button type="button" class="btn-decision btn-decline" data-action="status" data-id="${id}" data-status="Declined">${esc(t('decline'))}</button>
-                </div>`;
-            } else if (b.status === 'Accepted' && st.view === 'active') {
-                const checkin = st.res && st.res.venueType === 'fanzone' ? t('checkedIn') : t('seated');
-                buttons = `<div class="btn-decision-row">
-                    <button type="button" class="btn-decision btn-seated" data-action="status" data-id="${id}" data-status="Seated">${esc(checkin)}</button>
-                    <button type="button" class="btn-decision btn-noshow" data-action="status" data-id="${id}" data-status="No-Show">${esc(t('noShow'))}</button>
-                </div>`;
-            } else if (b.status === 'Seated') {
-                buttons = `<div class="btn-decision-row">
-                    <button type="button" class="btn-decision btn-finish" data-action="status" data-id="${id}" data-status="Finished">${esc(t('finish'))}</button>
-                </div>`;
-            } else if (b.status === 'Finished') {
-                buttons = `<div class="status-label" style="color:var(--text-muted);">${esc(t('completed'))}</div>`;
-            } else if (b.status === 'No-Show') {
-                buttons = `<div class="status-label" style="color:var(--red);">${esc(t('noShowLabel'))}</div>`;
-            } else {
-                buttons = `<div class="status-label" style="color:var(--green);">${esc(t('accepted'))}</div>`;
-            }
-            buttons += `<div class="actions">
-                <button type="button" class="btn-icon" data-action="openModal" data-mode="edit" data-id="${id}" aria-label="${esc(t('edit'))}">✏️</button>
-                <button type="button" class="btn-icon delete" data-action="archive" data-id="${id}" style="color:var(--red);" aria-label="${esc(t('archive'))}">🗑</button>
-            </div>`;
-        } else {
-            const label = b.cancelledBy === 'guest' ? t('cancelledByGuest') : b.status;
-            buttons = `<div class="status-label" style="color:var(--text-hint);">❌ ${esc(label)}</div>`;
-        }
-
-        let review = '';
-        if (b.isReviewed) {
-            const stars = Math.max(0, Math.min(5, Number(b.rating) || 0));
-            review = `<div class="review-box">
-                <p>${esc(t('customerReview'))}</p>
-                <div class="stars">${'⭐'.repeat(stars)}</div>
-                ${b.reviewText ? `<div class="comment">"${esc(b.reviewText)}"</div>` : ''}
-            </div>`;
-        }
-
-        const hasPhone = b.phone && b.phone !== 'N/A';
-        const askReview = b.date < today && ['Accepted', 'Seated', 'Finished'].includes(b.status) && !b.isReviewed && hasPhone
-            ? `<button type="button" class="btn-ask-review" data-action="askForReview" data-id="${id}">${esc(t('askReview'))}</button>` : '';
-        const reminder = b.status === 'Accepted' && b.date >= today && hasPhone
-            ? `<button type="button" class="btn-ask-review" style="background:rgba(52,152,219,0.08); color:#2980b9; border-color:rgba(52,152,219,0.25);" data-action="sendReminder" data-id="${id}">${esc(t('sendReminder'))}</button>` : '';
-
-        html += `
-        <div class="booking-card status-${esc(b.status)}">
-            <div class="card-header" style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <h3 class="card-title">${esc(b.name)}</h3>
-            </div>
-            <div class="card-meta">
-                ${b.matchName ? `<span style="color:var(--gold-dark); font-weight:700;">${esc(b.matchName)}</span>` : ''}
-                <span dir="ltr">🕒 ${esc(b.time)}</span>
-                <span>👤 ${esc(t('guestsN', { n: b.persons }))}</span>
-                <span dir="ltr">📞 ${esc(b.phone)}</span>
-            </div>
-            ${b.note ? `<div class="booking-note">📝 ${esc(t('guestNote'))}: ${esc(b.note)}</div>` : ''}
-            ${badges}
-            ${buttons}
-            ${review}
-            ${reminder}
-            ${askReview}
-        </div>`;
-    }
-    list.innerHTML = html;
-    filterBookings($('booking-search').value);
-}
-
-const toMinutes = (time) => { const [h, m] = String(time).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-const findBooking = (id) => st.bookings.find(b => b.id === id);
-
-// ── BOOKING MODAL ──
-async function openModal(mode, id) {
-    const isFanzone = st.res && st.res.venueType === 'fanzone';
-    $('m-match-row').style.display = isFanzone ? '' : 'none';
-    $('m-datetime-row').style.display = isFanzone ? 'none' : '';
-    $('m-duration-row').style.display = isFanzone ? 'none' : '';
-
-    if (isFanzone) {
-        const sel = $('m-match');
-        sel.innerHTML = `<option value="">${esc(t('selectMatch'))}</option>`;
-        try {
-            const snap = await getDocs(collection(db, 'restaurants', st.resId, 'matches'));
-            const matches = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-                .sort((a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date)));
-            matches.forEach(m => {
-                const opt = document.createElement('option');
-                const label = `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
-                opt.value = m.id;
-                opt.textContent = `${label} — ${m.date} ${m.time}`;
-                opt.dataset.date = m.date;
-                opt.dataset.time = m.time;
-                opt.dataset.name = label;
-                sel.appendChild(opt);
-            });
-        } catch (e) { console.error(e); }
-    } else {
-        const timeSelect = $('m-time');
-        timeSelect.innerHTML = '';
-        // Stop before closing time. "24:00" is not a valid time, and the rules refuse it.
-        for (let i = st.openTime; i < Math.min(st.closeTime, 24); i++) {
-            for (const mm of ['00', '30']) {
-                const o = document.createElement('option');
-                o.value = o.textContent = `${i}:${mm}`;
-                timeSelect.appendChild(o);
-            }
-        }
-        $('m-date').min = damascusDateStr();
-    }
-
-    const b = mode === 'edit' ? findBooking(id) : null;
-    if (b) {
-        $('modal-title').textContent = t('editBooking');
-        $('edit-id').value = b.id;
-        $('m-name').value = b.name || '';
-        $('m-phone').value = b.phone || '';
-        $('m-date').value = b.date || '';
-        if (![...$('m-time').options].some(o => o.value === b.time) && b.time) {
-            const o = document.createElement('option'); o.value = o.textContent = b.time; $('m-time').appendChild(o);
-        }
-        $('m-time').value = b.time || '';
-        $('m-guests').value = b.persons || 2;
-        $('m-duration').value = b.duration || 3;
-        if (isFanzone && b.matchId) $('m-match').value = b.matchId;
-    } else {
-        $('modal-title').textContent = t('newReservation');
-        $('edit-id').value = '';
-        $('m-name').value = '';
-        $('m-phone').value = '';
-        $('m-date').value = damascusDateStr();
-        $('m-guests').value = 2;
-        $('m-duration').value = 3;
-    }
-    $('booking-modal').style.display = 'flex';
-}
-
-function closeModal() { $('booking-modal').style.display = 'none'; }
-
-async function saveBooking() {
-    const id = $('edit-id').value;
-    const name = $('m-name').value.trim() || t('walkIn');
-    const phone = $('m-phone').value.trim() || 'N/A';
-    const isFanzone = st.res && st.res.venueType === 'fanzone';
-    let date, time, matchId, matchName, duration;
-
-    if (isFanzone) {
-        const sel = $('m-match');
-        const opt = sel.options[sel.selectedIndex];
-        if (!sel.value) return alert(t('pickMatch'));
-        date = opt.dataset.date; time = opt.dataset.time; matchId = sel.value; matchName = opt.dataset.name; duration = 3;
-    } else {
-        date = $('m-date').value;
-        time = $('m-time').value;
-        duration = Number($('m-duration').value) || 3;
-    }
-    const persons = parseInt($('m-guests').value, 10) || 1;
-    if (!date || !time) return alert(t('dateTimeRequired'));
-
-    const btn = document.querySelector('#booking-modal .btn-save');
-    const original = btn.textContent;
-    btn.textContent = t('saving');
-    try {
-        if (id) {
-            const update = { name, phone, date, time, persons, duration };
-            if (matchId) { update.matchId = matchId; update.matchName = matchName; }
-            await updateDoc(doc(db, 'reservations', id), update);
-        } else {
-            const data = {
-                restaurant: st.restaurant, name, phone, date, time, persons, duration,
-                status: 'Accepted', source: 'Manager', createdAt: serverTimestamp(),
-            };
-            if (matchId) { data.matchId = matchId; data.matchName = matchName; data.venueType = 'fanzone'; }
-            await addDoc(collection(db, 'reservations'), data);
-        }
-        closeModal();
-    } catch (e) {
-        alert(t('error', { msg: e.message }));
-    } finally {
-        btn.textContent = original;
-    }
-}
-
-async function updateBookingStatus(id, status) {
+async function setStatus(id, status) {
     const b = findBooking(id);
     if (!b) return;
-    if (status === 'No-Show' && !confirm(t('confirmNoShow'))) return;
-    if (status === 'Finished' && !confirm(t('confirmFinish'))) return;
-    const sendWa = (status === 'Accepted' || status === 'Declined') && b.phone && b.phone !== 'N/A';
+    if (status === 'Declined' && !confirm(t('confirmDecline'))) return;
+    const before = b.status;
+    st.open.delete(id);
     try {
         await updateDoc(doc(db, 'reservations', id), { status });
-        if (sendWa) {
-            const arName = st.restaurantAr || st.restaurant;
-            const when = `${b.date} ${b.time}`;
-            const msg = status === 'Accepted'
-                ? `Hello ${b.name}, your reservation at ${st.restaurant} on ${when} for ${b.persons} is CONFIRMED! ✅\nSee or cancel it: ${bookingLink(b)}\n\nمرحبًا ${b.name}، تم تأكيد حجزك في ${arName} بتاريخ ${when} لـ ${b.persons} ضيوف! ✅\nلعرض الحجز أو إلغائه: ${bookingLink(b)}`
-                : `Hello ${b.name}, unfortunately we cannot accept your reservation at ${st.restaurant} on ${when}. ❌\nمرحبًا ${b.name}، للأسف لا يمكننا قبول حجزك في ${arName} بتاريخ ${when}. ❌`;
-            window.open(waLink(b.phone, msg), '_blank');
+        const name = nameOf(b);
+        if (status === 'Accepted' || status === 'Declined') {
+            const text = t(status === 'Accepted' ? 'didAccept' : 'didDecline', { name });
+            if (!hasPhone(b) || openWhatsApp(b.phone, status === 'Accepted' ? acceptedMsg(b) : declinedMsg(b))) notify(text);
+            return;
         }
-    } catch (e) {
-        alert(t('error', { msg: e.message }));
+        // Seat, Finish and No-show act at once; a slip can be undone.
+        notify(t({ Seated: 'didSeat', Finished: 'didFinish', 'No-Show': 'didNoShow' }[status], { name }), {
+            label: t('undo'),
+            run: () => updateDoc(doc(db, 'reservations', id), { status: before }).then(() => notify(t('undone')), failed),
+        });
+    } catch (e) { failed(e); }
+}
+
+async function archive(id) {
+    if (!confirm(t('confirmCancel'))) return;
+    st.open.delete(id);
+    try {
+        await updateDoc(doc(db, 'reservations', id), { archived: true });
+        notify(t('cancelled'), { label: t('undo'), run: () => updateDoc(doc(db, 'reservations', id), { archived: false }).then(() => notify(t('undone')), failed) });
+    } catch (e) { failed(e); }
+}
+
+// ── NEW / EDIT BOOKING ──
+let editing = null;
+let lastFocus = null;
+let events = [];
+
+async function openSheet(id) {
+    const b = id ? findBooking(id) : null;
+    editing = b ? b.id : null;
+    const fan = isFan();
+    $('modal-title').textContent = t(b ? 'editBooking' : 'newBooking');
+    $('m-save').textContent = t('saveBooking');
+    $('m-save').disabled = false;
+    $('m-match-row').hidden = !fan;
+    $('m-when').hidden = fan;
+    $('m-duration-row').hidden = fan;
+    $('m-now-row').hidden = !!b || fan;
+    $('m-now').checked = false;
+    $('m-name').value = b ? b.name || '' : '';
+    $('m-phone').value = b && hasPhone(b) ? b.phone : '';
+    $('m-guests').value = b ? b.persons || 2 : 2;
+    $('m-duration').value = b ? b.duration || 3 : (st.set ? st.set.duration : 3);
+    $('m-date').min = b && b.date < damascusDateStr() ? b.date : damascusDateStr();
+    $('m-date').value = b ? b.date : (st.view === 'calendar' && st.calDay) || damascusDateStr();
+    fillTimes(b ? b.time : '');
+    lastFocus = document.activeElement;
+    $('booking-modal').style.display = 'block';
+    $('booking-modal').scrollTop = 0;
+    document.body.classList.add('modal-open');
+    updateHint();
+    if (fan) {
+        $('m-match').innerHTML = `<option value="">${esc(t('loading'))}</option>`;
+        try { await loadEvents(); } catch (e) { failed(e); }
+        const today = damascusDateStr();
+        $('m-match').innerHTML = `<option value="">${esc(t('chooseEvent'))}</option>` + events.filter(m => m.date >= today || (b && b.matchId === m.id))
+            .map(m => `<option value="${esc(m.id)}">${esc(`${eventTitle(m)}${sep}${dayText(m.date, { day: 'numeric', month: 'short' })}${sep}${timeText(m.time)}`)}</option>`).join('');
+        if (b && b.matchId) $('m-match').value = b.matchId;
     }
 }
-
-function askForReview(id) {
-    const b = findBooking(id);
-    if (!b) return;
-    const arName = st.restaurantAr || st.restaurant;
-    const link = bookingLink(b);
-    const msg = `Hi ${b.name}, thank you for dining at ${st.restaurant}! We'd love your feedback. Leave a review here: ${link}\n\nمرحبًا ${b.name}، شكرًا لزيارتك ${arName}! نود سماع رأيك. أضف تقييمك من هنا: ${link}`;
-    window.open(waLink(b.phone, msg), '_blank');
+function closeSheet() {
+    $('booking-modal').style.display = 'none';
+    document.body.classList.remove('modal-open');
+    if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
 }
 
-function sendReminder(id) {
-    const b = findBooking(id);
-    if (!b) return;
-    const arName = st.restaurantAr || st.restaurant;
-    const link = bookingLink(b);
-    const msg = `Hi ${b.name}, this is a reminder that you have a reservation at ${st.restaurant} on ${b.date} at ${b.time} for ${b.persons} guest(s). We look forward to seeing you! 😊\nYour booking: ${link}\n\nمرحبًا ${b.name}، نذكرك بحجزك في ${arName} بتاريخ ${b.date} الساعة ${b.time} لـ ${b.persons} ضيوف. نتطلع لرؤيتك! 😊\nحجزك: ${link}`;
-    window.open(waLink(b.phone, msg), '_blank');
+function fillTimes(selected = '') {
+    const s = st.set || venueSettings({});
+    const times = [];
+    for (let i = Math.round(s.open * 2); i < Math.min(48, Math.round(s.close * 2)); i++) times.push(indexToTime(i));
+    let pick = selected;
+    if (!pick) {
+        // Start at the current half hour today, otherwise 8 PM.
+        const nowIdx = Math.floor(damascusMinutes() / 30);
+        const idx = $('m-date').value === damascusDateStr() ? nowIdx : 40;
+        pick = times.find(x => timeToIndex(x) >= idx) || times[times.length - 1] || indexToTime(nowIdx);
+    }
+    if (!times.includes(pick)) { times.push(pick); times.sort((a, b) => toMinutes(a) - toMinutes(b)); }
+    $('m-time').innerHTML = times.map(x => `<option value="${esc(x)}">${esc(timeText(x))}</option>`).join('');
+    $('m-time').value = pick;
 }
 
-async function archiveBooking(id) {
-    if (!confirm(t('confirmArchive'))) return;
-    try { await updateDoc(doc(db, 'reservations', id), { archived: true }); }
-    catch (e) { alert(t('error', { msg: e.message })); }
+function seatNowChanged() {
+    const now = $('m-now').checked;
+    $('m-when').hidden = now || isFan();
+    if (now) { $('m-date').value = damascusDateStr(); fillTimes(indexToTime(Math.floor(damascusMinutes() / 30))); }
+    updateHint();
 }
 
-// ── SEARCH & TABS ──
-function filterBookings(text) {
-    const q = String(text || '').toLowerCase().trim();
-    document.querySelectorAll('.booking-card').forEach(card => {
-        card.style.display = !q || card.innerText.toLowerCase().includes(q) ? '' : 'none';
-    });
-    document.querySelectorAll('.date-header').forEach(header => {
-        let next = header.nextElementSibling, visible = false;
-        while (next && !next.classList.contains('date-header')) {
-            if (next.style.display !== 'none') visible = true;
-            next = next.nextElementSibling;
+function updateHint() {
+    const el = $('m-hint');
+    const persons = parseInt($('m-guests').value, 10) || 0;
+    if (isFan() || !st.set || !$('m-date').value) { el.textContent = ''; return; }
+    const n = seatsDuring({ id: editing, date: $('m-date').value, time: $('m-time').value, duration: $('m-duration').value });
+    const over = n + persons > st.set.capacity;
+    el.textContent = t(over ? 'over' : 'room', { n, max: st.set.capacity });
+    el.style.color = over ? 'var(--red)' : '';
+}
+
+async function saveBooking() {
+    const persons = parseInt($('m-guests').value, 10);
+    if (!(persons >= 1 && persons <= 50)) return notify(t('badGuests'));
+    const typed = $('m-phone').value.trim();
+    const phone = normalPhone(typed);
+    if (typed && (phone.length < 7 || phone.length > 16)) return notify(t('badPhone'));
+    const data = { name: $('m-name').value.trim() || t('walkIn'), phone: phone || 'N/A', persons };
+    if (isFan()) {
+        const m = events.find(x => x.id === $('m-match').value);
+        if (!m) return notify(t('pickEvent'));
+        Object.assign(data, { date: m.date, time: m.time, duration: 3, matchId: m.id, matchName: eventTitle(m) });
+    } else {
+        Object.assign(data, { date: $('m-date').value, time: $('m-time').value, duration: Math.max(0.5, Math.min(8, Number($('m-duration').value) || 3)) });
+        if (!data.date || !data.time) return notify(t('needDate'));
+    }
+    const btn = $('m-save');
+    btn.disabled = true;
+    btn.textContent = t('saving');
+    try {
+        if (editing) await updateDoc(doc(db, 'reservations', editing), data);
+        else {
+            await addDoc(collection(db, 'reservations'), {
+                ...data, restaurant: st.restaurant, status: $('m-now').checked ? 'Seated' : 'Accepted', source: 'Manager', lang: LANG,
+                ...(isFan() ? { venueType: 'fanzone' } : {}), createdAt: serverTimestamp(),
+            });
+            if (st.view === 'tonight') { st.tab = $('m-now').checked ? 'seated' : 'arriving'; renderToday(); }
         }
-        header.style.display = visible ? '' : 'none';
-    });
+        closeSheet();
+        notify(t('saved'));
+    } catch (e) { failed(e); btn.disabled = false; btn.textContent = t('saveBooking'); }
 }
 
+// ── VIEWS ──
 function setView(view) {
     st.view = view;
-    $('booking-search').value = '';
-    $('search-bar').style.display = ['active', 'past', 'history'].includes(view) ? '' : 'none';
-    ['active', 'past', 'history', 'blocked', 'waitlist', 'profile'].forEach(v => $(`tab-${v}`).classList.toggle('active', v === view));
-    $('bookings-list').classList.toggle('hidden', ['blocked', 'waitlist', 'profile'].includes(view));
-    $('blocked-panel').classList.toggle('hidden', view !== 'blocked');
-    $('waitlist-panel').classList.toggle('hidden', view !== 'waitlist');
-    $('profile-panel').classList.toggle('hidden', view !== 'profile');
-
-    if (view === 'blocked') {
-        $('block-date').setAttribute('min', damascusDateStr());
-        loadResDoc().then(renderCurrentBlocks);
-        renderBlockSlotGrid();
-    } else if (view === 'waitlist') {
-        loadWaitlist();
-    } else if (view === 'profile') {
-        loadProfileEditor();
-    } else {
-        renderBookings();
-    }
+    ['tonight', 'calendar', 'waitlist', 'venue'].forEach(v => { $(`view-${v}`).hidden = v !== view; });
+    document.querySelectorAll('.nav-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.nav === view);
+        if (b.dataset.nav === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.body.classList.toggle('venue-view', view === 'venue');
+    if (view === 'calendar') renderCalendar();
+    if (view === 'venue') setVenueTab(st.venueTab);
+    window.scrollTo(0, 0);
 }
 
-// ── BLOCKED DATES & SLOTS ──
-function setBlockType(type) {
-    st.blockType = type;
-    const full = $('block-type-full'), slots = $('block-type-slots');
-    full.classList.toggle('active', type === 'full');
-    slots.classList.toggle('active', type === 'slots');
-    full.style.borderColor = type === 'full' ? 'var(--charcoal)' : 'var(--border)';
-    slots.style.borderColor = type === 'slots' ? 'var(--charcoal)' : 'var(--border)';
-    $('slot-picker').classList.toggle('hidden', type !== 'slots');
-    if (type === 'slots') renderBlockSlotGrid();
+async function setVenueTab(tab) {
+    st.venueTab = tab;
+    document.querySelectorAll('#venue-tabs .chip').forEach(c => c.classList.toggle('active', c.dataset.tab === tab));
+    const bar = $('venue-tabs'), chip = bar.querySelector('.active');
+    bar.scrollLeft += chip.getBoundingClientRect().left + chip.offsetWidth / 2 - bar.getBoundingClientRect().left - bar.clientWidth / 2;
+    ['blocks', 'page', 'events', 'account'].forEach(k => { $(`venue-${k}`).hidden = k !== tab; });
+    if (tab === 'account') return;
+    try { await loadResDoc(); } catch (e) { return failed(e); }
+    if (!st.res) return notify(t('notLoaded'));
+    if (tab === 'blocks') { $('block-date').min = damascusDateStr(); renderBlocks(); renderSlotGrid(); }
+    if (tab === 'page' && !st.pageFilled) { fillPage(); st.pageFilled = true; }   // keeps unsaved typing when switching tabs
+    if (tab === 'events') renderEvents();
 }
 
-function renderBlockSlotGrid() {
-    const grid = $('block-slot-grid');
+// ── BLOCKED TIMES ──
+function renderSlotGrid() {
     const date = $('block-date').value;
-    if (!date) {
-        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--text-hint); font-size:0.82rem; padding:10px;">${esc(t('selectDateFirst'))}</div>`;
-        return;
-    }
+    if (!date) { $('block-slot-grid').innerHTML = `<p class="hint" style="grid-column:1/-1;">${esc(t('pickDate'))}</p>`; return; }
     const already = (st.res && st.res.blockedSlots && st.res.blockedSlots[date]) || [];
     let html = '';
-    for (let h = st.openTime; h < st.closeTime; h++) {
-        for (const m of ['00', '30']) {
-            const slot = `${h}:${m}`;
-            const isAlready = already.includes(slot);
-            let cls = 'block-slot-btn';
-            if (isAlready) cls += ' already-blocked';
-            else if (st.blockSlots.has(slot)) cls += ' selected';
-            html += `<button type="button" class="${cls}" ${isAlready ? 'disabled' : `data-action="toggleBlockSlot" data-slot="${slot}"`}>${slot}</button>`;
-        }
+    for (let i = Math.round(st.set.open * 2); i < Math.min(48, Math.round(st.set.close * 2)); i++) {
+        const s = indexToTime(i), on = st.blockSlots.has(s);
+        html += `<button type="button" class="${on ? 'on' : ''}" aria-pressed="${on}" ${already.includes(s) ? 'disabled' : ''} data-action="toggleSlot" data-slot="${s}">${esc(timeText(s))}</button>`;
     }
-    grid.innerHTML = html;
+    $('block-slot-grid').innerHTML = html;
 }
 
 async function saveBlock() {
     const date = $('block-date').value;
-    if (!date) return alert(t('pickDateFirst'));
-    if (!st.resId) { await loadResDoc(); if (!st.resId) return alert(t('notLoaded')); }
-    const resRef = doc(db, 'restaurants', st.resId);
+    if (!date) return notify(t('pickDate'));
+    if (!st.resId) return notify(t('notLoaded'));
+    const nice = dayText(date);
     try {
+        const fresh = (await getDoc(doc(db, 'restaurants', st.resId))).data();
+        const closedDates = [...(fresh.closedDates || [])];
+        const blockedSlots = { ...(fresh.blockedSlots || {}) };
+        let msg;
         if (st.blockType === 'full') {
-            const closedDates = [...(st.res.closedDates || [])];
-            if (closedDates.includes(date)) return showBlockMsg(t('alreadyBlocked'));
+            if (closedDates.includes(date)) return notify(t('alreadyBlocked'));
             closedDates.push(date);
-            const blockedSlots = { ...(st.res.blockedSlots || {}) };
             delete blockedSlots[date];
-            await updateDoc(resRef, { closedDates, blockedSlots });
-            st.res.closedDates = closedDates;
-            st.res.blockedSlots = blockedSlots;
-            showBlockMsg(t('dayBlocked', { date }));
+            msg = t('blockedDay', { date: nice });
         } else {
-            if (!st.blockSlots.size) return alert(t('pickSlot'));
-            const blockedSlots = { ...(st.res.blockedSlots || {}) };
-            blockedSlots[date] = [...new Set([...(blockedSlots[date] || []), ...st.blockSlots])].sort(sortTimes);
-            await updateDoc(resRef, { blockedSlots });
-            st.res.blockedSlots = blockedSlots;
-            const n = st.blockSlots.size;
-            st.blockSlots.clear();
-            showBlockMsg(t('slotsBlocked', { n, date }));
+            if (!st.blockSlots.size) return notify(t('pickSlot'));
+            blockedSlots[date] = [...new Set([...(blockedSlots[date] || []), ...st.blockSlots])].sort((a, b) => toMinutes(a) - toMinutes(b));
+            msg = t('blockedSlots', { n: st.blockSlots.size, date: nice });
         }
+        await updateDoc(doc(db, 'restaurants', st.resId), { closedDates, blockedSlots });
+        Object.assign(st.res, { closedDates, blockedSlots });
+        const n = st.bookings.filter(b => b.date === date && !b.archived && ['Pending', 'Accepted'].includes(b.status)).length;
+        notify(n && st.blockType === 'full' ? `${msg} ${t('hasBookings', { n })}` : msg);
+        st.blockSlots.clear();
         $('block-date').value = '';
-        renderCurrentBlocks();
-        renderBlockSlotGrid();
-    } catch (e) {
-        alert(t('error', { msg: e.message }));
-    }
+        renderBlocks();
+        renderSlotGrid();
+        showPaused();
+    } catch (e) { failed(e); }
 }
 
-const sortTimes = (a, b) => toMinutes(a) - toMinutes(b);
-
-function showBlockMsg(text) {
-    const el = $('block-save-msg');
-    el.textContent = text;
-    el.style.display = 'block';
-    setTimeout(() => { el.style.display = 'none'; }, 3000);
-}
-
-function renderCurrentBlocks() {
-    const box = $('current-blocks-list');
+function renderBlocks() {
     if (!st.res) return;
     const today = damascusDateStr();
-    const entries = [];
-    (st.res.closedDates || []).filter(d => d >= today).sort().forEach(d => entries.push({ date: d, type: 'full' }));
-    const slots = st.res.blockedSlots || {};
-    Object.keys(slots).filter(d => d >= today).sort().forEach(d => {
-        if (slots[d] && slots[d].length) entries.push({ date: d, type: 'slots', slots: slots[d] });
+    const rows = (st.res.closedDates || []).filter(d => d >= today).map(date => ({ date, type: 'full', text: t('wholeDay') }));
+    Object.entries(st.res.blockedSlots || {}).forEach(([date, list]) => {
+        if (date >= today && list && list.length) rows.push({ date, type: 'slots', text: list.map(timeText).join(sep) });
     });
-    if (!entries.length) {
-        box.innerHTML = `<div class="empty-state" style="padding:20px 0;"><div class="icon">✅</div>${esc(t('noBlocks'))}</div>`;
-        return;
-    }
-    box.innerHTML = entries.map(e => {
-        const label = e.type === 'full'
-            ? `<span style="color:var(--red); font-weight:700;">${esc(t('fullDayBlocked'))}</span>`
-            : `<span style="color:var(--orange); font-weight:700;">${esc(t('nSlots', { n: e.slots.length, list: e.slots.join(', ') }))}</span>`;
-        return `
-        <div class="block-item">
-            <div style="flex:1; min-width:0;">
-                <div class="block-item-date">${esc(formatDate(e.date, LANG, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
-                <div class="block-item-type">${label}</div>
-            </div>
-            <button type="button" class="btn-unblock" data-action="removeBlock" data-date="${esc(e.date)}" data-type="${e.type}">${esc(t('remove'))}</button>
-        </div>`;
-    }).join('');
+    rows.sort((a, b) => a.date.localeCompare(b.date));
+    $('current-blocks-list').innerHTML = rows.map(r => `<div class="row"><div><b>${esc(dayText(r.date))}</b><span>${esc(r.text)}</span></div>
+        <button type="button" class="btn btn-quiet" data-action="unblock" data-date="${esc(r.date)}" data-type="${r.type}">${esc(t('unblock'))}</button></div>`).join('')
+        || `<p class="hint">${esc(t('noBlocks'))}</p>`;
 }
 
-async function removeBlock(date, type) {
-    if (!confirm(t('removeBlock', { date })) || !st.resId) return;
-    const resRef = doc(db, 'restaurants', st.resId);
+async function unblock(date, type) {
+    if (!confirm(t('confirmUnblock', { date: dayText(date) })) || !st.resId) return;
     try {
-        if (type === 'full') {
-            const closedDates = (st.res.closedDates || []).filter(d => d !== date);
-            await updateDoc(resRef, { closedDates });
-            st.res.closedDates = closedDates;
-            if (date === damascusDateStr()) setPauseButton(false);
-        } else {
-            const blockedSlots = { ...(st.res.blockedSlots || {}) };
-            delete blockedSlots[date];
-            await updateDoc(resRef, { blockedSlots });
-            st.res.blockedSlots = blockedSlots;
-        }
-        renderCurrentBlocks();
-    } catch (e) { alert(t('error', { msg: e.message })); }
+        const fresh = (await getDoc(doc(db, 'restaurants', st.resId))).data();
+        const update = {};
+        if (type === 'full') update.closedDates = (fresh.closedDates || []).filter(d => d !== date);
+        else { update.blockedSlots = { ...(fresh.blockedSlots || {}) }; delete update.blockedSlots[date]; }
+        await updateDoc(doc(db, 'restaurants', st.resId), update);
+        Object.assign(st.res, update);
+        renderBlocks();
+        renderSlotGrid();
+        showPaused();
+    } catch (e) { failed(e); }
 }
 
-// ── PROFILE EDITOR ──
-async function loadProfileEditor() {
-    if (!st.resId) await loadResDoc();
-    if (!st.res) return;
-    $('prof-description').value = st.res.description || '';
-    $('prof-description-ar').value = st.res.descriptionAr || '';
-    $('prof-phone').value = st.res.phone || '';
-    $('prof-map').value = st.res.mapUrl || '';
-    $('prof-menu-pdf').value = st.res.menuPdfUrl || '';
-    st.gallery = [...(st.res.gallery || [])];
-    st.menuImages = [...(st.res.menuImages || [])];
-    renderGalleryPreview();
-    renderMenuPreview();
-    const isFanzone = st.res.venueType === 'fanzone';
-    $('staff-matches-section').style.display = isFanzone ? 'block' : 'none';
-    if (isFanzone) loadStaffMatchesList();
+// ── RESTAURANT PAGE ──
+function fillPage() {
+    const r = st.res;
+    $('prof-description').value = r.description || '';
+    $('prof-description-ar').value = r.descriptionAr || '';
+    $('prof-phone').value = r.phone || '';
+    $('prof-map').value = r.mapUrl || '';
+    $('prof-menu-pdf').value = r.menuPdfUrl || '';
+    st.gallery = [...(r.gallery || [])];
+    st.menuImages = [...(r.menuImages || [])];
+    renderPhotos();
 }
-
-function renderGalleryPreview() {
-    const box = $('gallery-preview');
-    if (!st.gallery.length) {
-        box.innerHTML = `<div style="grid-column:1/-1; color:var(--text-hint); font-size:0.78rem; text-align:center; padding:10px 0;">${esc(t('noGallery'))}</div>`;
-        return;
-    }
-    box.innerHTML = st.gallery.map((img, i) => `
-        <div style="position:relative; aspect-ratio:4/3;">
-            <div style="width:100%; height:100%; background-image:${bgUrl(img)}; background-size:cover; background-position:center; border-radius:var(--radius-sm); border:1px solid var(--border);"></div>
-            <button type="button" data-action="removeGalleryImg" data-index="${i}" aria-label="${esc(t('remove'))}" style="position:absolute; top:4px; inset-inline-end:4px; background:rgba(192,57,43,0.9); color:white; border:none; border-radius:50%; width:22px; height:22px; font-size:0.7rem; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
-        </div>`).join('');
+function renderPhotos() {
+    const x = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    [['gallery-preview', st.gallery, 'gallery', 'noGallery'], ['menu-preview', st.menuImages, 'menu', 'noMenu']].forEach(([id, list, key, none]) => {
+        $(id).innerHTML = list.map((img, i) => `<div class="photo" style="background-image:${bgUrl(img)}">${key === 'gallery' && i === 0 ? `<em>${esc(t('cover'))}</em>` : ''}
+            <button type="button" data-action="removePhoto" data-list="${key}" data-index="${i}" aria-label="${esc(t('remove'))}">${x}</button></div>`).join('')
+            || `<p class="hint" style="grid-column:1/-1;">${esc(t(none))}</p>`;
+    });
 }
-
-function renderMenuPreview() {
-    const box = $('menu-preview');
-    if (!st.menuImages.length) {
-        box.innerHTML = `<div style="color:var(--text-hint); font-size:0.78rem; text-align:center; padding:8px 0;">${esc(t('noMenu'))}</div>`;
-        return;
-    }
-    box.innerHTML = st.menuImages.map((img, i) => `
-        <div style="position:relative;">
-            <img src="${safeUrl(img)}" alt="" style="width:100%; border-radius:var(--radius-sm); border:1px solid var(--border);" loading="lazy">
-            <button type="button" data-action="removeMenuImg" data-index="${i}" style="position:absolute; top:8px; inset-inline-end:8px; background:rgba(192,57,43,0.9); color:white; border:none; border-radius:20px; padding:4px 10px; font-size:0.72rem; font-weight:700; cursor:pointer;">${esc(t('remove'))}</button>
-        </div>`).join('');
-}
-
-function addUrl(inputId, list, render) {
+function addUrl(inputId, list) {
     const url = $(inputId).value.trim();
     if (!url) return;
-    if (!/^https:\/\//i.test(url)) return alert(t('badUrl'));
+    if (!/^https:\/\//i.test(url)) return notify(t('badUrl'));
     list.push(url);
     $(inputId).value = '';
-    render();
+    renderPhotos();
+    notify(t('unsaved'));
 }
 
 // Shrinks and crops a photo in the browser before upload.
@@ -763,275 +781,185 @@ function compressImage(file, maxWidth, quality, aspectRatio = null) {
     });
 }
 
-async function uploadTo(folder, file, btnId, maxWidth, quality, ratio, list, render) {
-    if (!file) return;
-    const btn = $(btnId);
-    const label = btn.textContent;
-    btn.textContent = '⏳';
+async function uploadTo(folder, input, btnId, maxWidth, quality, ratio, list) {
+    const files = [...input.files];
+    input.value = '';
+    if (!files.length || !st.resId) return;
+    const btn = $(btnId), label = btn.textContent;
     btn.disabled = true;
     try {
-        const blob = await compressImage(file, maxWidth, quality, ratio);
-        const safeName = file.name.replace(/[^\w.\-]+/g, '_').slice(-60);
-        const storageRef = ref(storage, `${folder}/${st.resId}/${Date.now()}_${safeName}`);
-        await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-        list.push(await getDownloadURL(storageRef));
-        render();
-    } catch (e) {
-        alert(t('uploadFailed', { msg: e.message }));
-    } finally {
-        btn.textContent = label;
-        btn.disabled = false;
-    }
+        for (let i = 0; i < files.length; i++) {
+            btn.textContent = t('uploading', { n: i + 1, max: files.length });
+            const blob = await compressImage(files[i], maxWidth, quality, ratio);
+            const safeName = files[i].name.replace(/[^\w.\-]+/g, '_').slice(-60);
+            const storageRef = ref(storage, `${folder}/${st.resId}/${Date.now()}_${safeName}`);
+            await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+            list.push(await getDownloadURL(storageRef));
+            renderPhotos();
+        }
+        notify(t('unsaved'));
+    } catch (e) { console.error(e); notify(t('uploadFailed', { msg: e.message || '' })); } finally { btn.textContent = label; btn.disabled = false; }
 }
 
 async function saveProfile() {
-    if (!st.resId) return alert(t('notLoaded'));
-    const btn = $('btn-save-profile');
-    const msg = $('profile-save-msg');
-    const mapUrl = $('prof-map').value.trim();
-    const menuPdfUrl = $('prof-menu-pdf').value.trim();
-    if ((mapUrl && !/^https:\/\//i.test(mapUrl)) || (menuPdfUrl && !/^https?:\/\//i.test(menuPdfUrl))) return alert(t('badUrl'));
+    if (!st.resId) return notify(t('notLoaded'));
     const update = {
-        description: $('prof-description').value.trim(),
-        descriptionAr: $('prof-description-ar').value.trim(),
-        phone: $('prof-phone').value.trim(),
-        mapUrl,
-        menuPdfUrl,
-        gallery: st.gallery,
-        menuImages: st.menuImages,
+        description: $('prof-description').value.trim(), descriptionAr: $('prof-description-ar').value.trim(),
+        phone: $('prof-phone').value.trim(), mapUrl: $('prof-map').value.trim(), menuPdfUrl: $('prof-menu-pdf').value.trim(),
+        gallery: st.gallery, menuImages: st.menuImages,
     };
-    btn.textContent = t('saving');
+    if ([update.mapUrl, update.menuPdfUrl].some(u => u && !/^https?:\/\//i.test(u))) return notify(t('badUrl'));
+    const btn = $('btn-save-profile');
     btn.disabled = true;
+    btn.textContent = t('saving');
     try {
         await updateDoc(doc(db, 'restaurants', st.resId), update);
         Object.assign(st.res, update);
-        msg.textContent = t('profileSaved');
-        msg.style.display = 'block';
-        setTimeout(() => { msg.style.display = 'none'; }, 3500);
-    } catch (e) {
-        alert(t('saveFailed', { msg: e.message }));
-    } finally {
-        btn.textContent = t('saveProfile');
-        btn.disabled = false;
-    }
+        notify(t('profileSaved'));
+    } catch (e) { failed(e); } finally { btn.disabled = false; btn.textContent = t('savePage'); }
 }
 
-// ── FAN ZONE MATCHES ──
-async function loadStaffMatchesList() {
-    const list = $('staff-matches-list');
-    list.innerHTML = `<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:10px 0;">${esc(t('loading'))}</div>`;
-    try {
-        const snap = await getDocs(collection(db, 'restaurants', st.resId, 'matches'));
-        if (snap.empty) {
-            list.innerHTML = `<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:10px 0;">${esc(t('noMatchesYet'))}</div>`;
-            return;
-        }
-        const today = damascusDateStr();
-        list.innerHTML = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date)))
-            .map(m => {
-                const isPast = m.date < today;
-                const title = `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`;
-                return `
-                <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:${isPast ? 'var(--input-bg)' : 'white'}; border:1px solid var(--border); border-radius:var(--radius-md); margin-bottom:8px; opacity:${isPast ? '0.5' : '1'};">
-                    <div>
-                        <div style="font-weight:700; font-size:0.88rem;">${esc(title)}</div>
-                        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">📅 ${esc(m.date)} · ⏰ ${esc(m.time)} · 🎟 ${esc(t('spotsN', { n: m.capacity }))}${isPast ? ' · ' + esc(t('past')) : ''}</div>
-                    </div>
-                    <button type="button" data-action="staffDeleteMatch" data-id="${esc(m.id)}" style="background:rgba(192,57,43,0.08); color:var(--red); border:none; border-radius:var(--radius-sm); padding:6px 12px; font-size:0.72rem; font-weight:700; cursor:pointer; flex-shrink:0;">${esc(t('remove'))}</button>
-                </div>`;
-            }).join('');
-    } catch (e) {
-        console.error(e);
-        list.innerHTML = `<div style="color:var(--red); font-size:0.82rem; text-align:center;">${esc(t('matchesError'))}</div>`;
-    }
+// ── EVENTS (fan zones) ──
+async function loadEvents() {
+    const snap = await getDocs(collection(db, 'restaurants', st.resId, 'matches'));
+    events = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort(byWhen);
 }
-
-function updateMatchForm() {
-    const type = $('staff-match-type').value;
-    const forms = {
-        sport: ['team1', 'team2', 'ph_team1', 'ph_team2', '⚽'],
-        cinema: ['movie', 'subtitle', 'ph_movie', 'ph_movieSub', '🎬'],
-        concert: ['artist', 'eventTitle', 'ph_artist', 'ph_concert', '🎵'],
-        other: ['eventName', 'subtitle', 'ph_event', 'ph_eventSub', '🏆'],
-    };
-    const [l1, l2, p1, p2, emoji] = forms[type] || forms.other;
+async function renderEvents() {
+    const box = $('events-list');
+    box.innerHTML = `<p class="hint">${esc(t('loading'))}</p>`;
+    try { await loadEvents(); } catch (e) { box.innerHTML = ''; return failed(e); }
+    const today = damascusDateStr();
+    const taken = {};
+    st.bookings.forEach(b => { if (b.matchId && !b.archived && ['Pending', 'Accepted', 'Seated'].includes(b.status)) taken[b.matchId] = (taken[b.matchId] || 0) + (parseInt(b.persons, 10) || 1); });
+    const list = [...events.filter(m => m.date >= today), ...events.filter(m => m.date < today).reverse()];
+    box.innerHTML = list.map(m => `<div class="row" ${m.date < today ? 'style="opacity:0.65;"' : ''}><div><b>${esc(eventTitle(m))}</b>
+        <span>${esc([dayText(m.date, { weekday: 'short', day: 'numeric', month: 'short' }), timeText(m.time), m.date < today ? t('pastEvent') : t('spots', { n: `${taken[m.id] || 0}/${m.capacity}` })].join(sep))}</span></div>
+        <button type="button" class="btn btn-quiet" data-action="deleteEvent" data-id="${esc(m.id)}">${esc(t('remove'))}</button></div>`).join('') || `<p class="hint">${esc(t('noEvents'))}</p>`;
+}
+function eventForm() {
+    const [l1, l2, emoji] = { sport: ['team1', 'team2', '⚽'], cinema: ['movie', 'subtitle', '🎬'], concert: ['artist', 'eventTitle', '🎵'], other: ['eventName', 'subtitle', '🏆'] }[$('ev-type').value];
     $('label-team1').textContent = t(l1);
     $('label-team2').textContent = t(l2);
-    $('staff-match-team1').placeholder = t(p1);
-    $('staff-match-team2').placeholder = t(p2);
-    $('staff-match-emoji').value = emoji;
+    $('ev-emoji').value = emoji;
 }
-
-async function staffAddMatch() {
-    const team1 = $('staff-match-team1').value.trim();
-    const team2 = $('staff-match-team2').value.trim();
-    const date = $('staff-match-date').value;
-    const time = $('staff-match-time').value;
-    const emoji = $('staff-match-emoji').value;
-    const capacity = parseInt($('staff-match-capacity').value, 10);
-    const eventType = $('staff-match-type').value;
-    if (!team1 || !date || !time || !capacity) return alert(t('fillAll'));
-    if (!st.resId) return alert(t('notLoaded'));
+async function addEvent() {
+    const m = {
+        team1: $('ev-team1').value.trim(), team2: $('ev-team2').value.trim(), date: $('ev-date').value, time: $('ev-time').value,
+        emoji: $('ev-emoji').value, capacity: parseInt($('ev-capacity').value, 10), eventType: $('ev-type').value,
+    };
+    if (!m.team1 || !m.date || !m.time || !(m.capacity > 0)) return notify(t('fillAll'));
+    if (!st.resId) return notify(t('notLoaded'));
     try {
-        await addDoc(collection(db, 'restaurants', st.resId, 'matches'), { team1, team2, date, time, emoji, capacity, eventType, createdAt: serverTimestamp() });
-        ['staff-match-team1', 'staff-match-team2', 'staff-match-date', 'staff-match-time', 'staff-match-capacity'].forEach(id => { $(id).value = ''; });
-        const msg = $('staff-match-msg');
-        msg.textContent = t('added', { name: `${emoji} ${team2 ? `${team1} ${t('vs')} ${team2}` : team1}` });
-        msg.style.display = 'block';
-        setTimeout(() => { msg.style.display = 'none'; }, 3000);
-        loadStaffMatchesList();
-    } catch (e) { alert(t('error', { msg: e.message })); }
+        await addDoc(collection(db, 'restaurants', st.resId, 'matches'), { ...m, createdAt: serverTimestamp() });
+        ['ev-team1', 'ev-team2', 'ev-date', 'ev-time', 'ev-capacity'].forEach(id => { $(id).value = ''; });
+        notify(t('eventAdded', { name: eventTitle(m) }));
+        renderEvents();
+    } catch (e) { failed(e); }
 }
-
-async function staffDeleteMatch(id) {
-    if (!confirm(t('removeMatch'))) return;
-    try {
-        await deleteDoc(doc(db, 'restaurants', st.resId, 'matches', id));
-        loadStaffMatchesList();
-    } catch (e) { alert(t('error', { msg: e.message })); }
+async function deleteEvent(id) {
+    if (!confirm(t('removeEvent'))) return;
+    try { await deleteDoc(doc(db, 'restaurants', st.resId, 'matches', id)); renderEvents(); } catch (e) { failed(e); }
 }
 
 // ── WAITLIST ──
-let waitlistEntries = [];
-async function loadWaitlist() {
-    const box = $('waitlist-container');
-    box.innerHTML = `<div class="empty-state"><div class="icon">⏳</div>${esc(t('loading'))}</div>`;
-    try {
-        const snap = await getDocs(query(collection(db, 'waitlist'), where('restaurant', '==', st.restaurant)));
-        waitlistEntries = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (!waitlistEntries.length) {
-            box.innerHTML = `<div class="empty-state"><div class="icon">✅</div>${esc(t('noWaitlist'))}</div>`;
-            return;
+function renderWaitlist() {
+    let html = '', last = '';
+    st.waitlist.forEach(w => {
+        const key = `${w.date} ${w.time}`;
+        if (key !== last) {
+            const n = st.waitlist.filter(x => `${x.date} ${x.time}` === key).length;
+            html += `<h2 class="day-head" style="font-family:inherit;">${esc(dayText(w.date) + sep + timeText(w.time))}<span>${esc(t('waiting', { n }))}</span></h2>`;
+            last = key;
         }
-        const groups = {};
-        waitlistEntries.forEach(w => {
-            const key = `${w.date}__${w.time}`;
-            (groups[key] = groups[key] || { date: w.date, time: w.time, entries: [] }).entries.push(w);
-        });
-        const today = damascusDateStr();
-        let html = '';
-        Object.values(groups)
-            .sort((a, b) => a.date !== b.date ? a.date.localeCompare(b.date) : toMinutes(a.time) - toMinutes(b.time))
-            .forEach(g => {
-                if (g.date < today) return;
-                html += `<div class="wl-group-header">📅 ${esc(formatDate(g.date, LANG))} &nbsp;·&nbsp; 🕒 ${esc(g.time)} &nbsp;·&nbsp; ${esc(t('waiting', { n: g.entries.length }))}</div>`;
-                g.entries.forEach(w => {
-                    const added = w.createdAt?.toDate ? formatDate(w.createdAt.toDate().toISOString().slice(0, 10), LANG, { day: 'numeric', month: 'numeric', year: 'numeric' }) : '';
-                    html += `
-                    <div class="wl-card ${w.contacted ? 'contacted' : ''}" id="wl-card-${esc(w.id)}">
-                        <div style="flex:1; min-width:0;">
-                            <div class="wl-name">${esc(w.name)}${w.contacted ? esc(t('contacted')) : ''}</div>
-                            <div class="wl-meta"><span dir="ltr">📞 ${esc(w.phone)}</span> &nbsp;·&nbsp; ${esc(t('addedOn', { date: added }))}</div>
-                        </div>
-                        <div class="wl-actions">
-                            <button type="button" class="btn-wl-contact" data-action="contactWaitlist" data-id="${esc(w.id)}">${esc(t('whatsapp'))}</button>
-                            <button type="button" class="btn-wl-contact" style="background:var(--gold); color:var(--charcoal);" data-action="bookFromWaitlist" data-id="${esc(w.id)}">${esc(t('book'))}</button>
-                            <button type="button" class="btn-wl-remove" data-action="removeWaitlist" data-id="${esc(w.id)}" aria-label="${esc(t('remove'))}">✕</button>
-                        </div>
-                    </div>`;
-                });
-            });
-        box.innerHTML = html || `<div class="empty-state"><div class="icon">✅</div>${esc(t('noUpcomingWaitlist'))}</div>`;
-    } catch (e) {
-        console.error(e);
-        box.innerHTML = `<div class="empty-state" style="color:var(--red);">${esc(t('waitlistError'))}</div>`;
-    }
+        const id = esc(w.id);
+        html += `<article class="bk"><h3>${esc(w.name)}</h3><p class="strong">${esc(guestsText(w.persons || 2))}${sep}<span dir="ltr">${esc(w.phone)}</span></p>
+            ${w.contacted ? `<div class="tags"><span class="tag ok">${esc(t('messaged'))}</span></div>` : ''}
+            <div class="acts"><button type="button" class="btn btn-dark" data-action="waitBook" data-id="${id}">${esc(t('book'))}</button>
+            <button type="button" class="btn btn-quiet" data-action="waitMessage" data-id="${id}">${esc(t('message'))}</button>
+            <button type="button" class="btn btn-quiet" data-action="waitRemove" data-id="${id}">${esc(t('remove'))}</button></div></article>`;
+    });
+    $('list-waitlist').innerHTML = html || `<p class="none">${esc(t('noWaitlist'))}</p>`;
 }
+const findWait = (id) => st.waitlist.find(w => w.id === id);
 
-async function contactWaitlist(id) {
-    const w = waitlistEntries.find(x => x.id === id);
+function waitMessage(id) {
+    const w = findWait(id);
     if (!w) return;
-    const arName = st.restaurantAr || st.restaurant;
-    const msg = `A spot has opened up at ${st.restaurant} on ${w.date} at ${w.time}. Would you like to book it? 🎉\nتم توفر مقعد في ${arName} بتاريخ ${w.date} الساعة ${w.time}. هل تريد حجزه؟ 🎉`;
-    window.open(waLink(w.phone, msg), '_blank');
-    try {
-        await updateDoc(doc(db, 'waitlist', id), { contacted: true });
-        $(`wl-card-${id}`)?.classList.add('contacted');
-    } catch (e) { console.error(e); }
+    const f = facts({ ...w, persons: w.persons || 2 });
+    openWhatsApp(w.phone, `Hello ${w.name}, a table has opened up at ${st.restaurant}: ${f.en1}, ${f.gEn}. Would you like it?\n\nمرحباً ${w.name}، توفرت طاولة في ${f.ar}: ${f.ar1}، ${f.gAr}. هل ترغب بحجزها؟`);
+    updateDoc(doc(db, 'waitlist', id), { contacted: true }).catch(failed);
 }
-
-async function removeWaitlist(id) {
-    if (!confirm(t('removeWaitlist'))) return;
-    try {
-        await deleteDoc(doc(db, 'waitlist', id));
-        $(`wl-card-${id}`)?.remove();
-    } catch (e) { alert(t('error', { msg: e.message })); }
+async function waitRemove(id) {
+    const w = findWait(id);
+    if (!w || !confirm(t('removeWait', { name: w.name }))) return;
+    try { await deleteDoc(doc(db, 'waitlist', id)); } catch (e) { failed(e); }
 }
-
-async function bookFromWaitlist(id) {
-    const w = waitlistEntries.find(x => x.id === id);
+async function waitBook(id) {
+    const w = findWait(id);
     if (!w) return;
     const persons = parseInt(w.persons, 10) || 2;
-    const duration = Number(w.duration) || 2;
-    if (!confirm(t('bookFromWaitlist', { name: w.name, date: w.date, time: w.time, n: persons }))) return;
+    if (!confirm(t('confirmBook', { name: w.name, when: dayText(w.date) + sep + timeText(w.time), guests: guestsText(persons) }))) return;
     try {
-        const refDoc = await addDoc(collection(db, 'reservations'), {
-            restaurant: st.restaurant, name: w.name, phone: w.phone, date: w.date, time: w.time,
-            persons, duration, status: 'Accepted', source: 'Waitlist', lang: w.lang || LANG, createdAt: serverTimestamp(),
-        });
+        const data = {
+            restaurant: st.restaurant, name: w.name, phone: w.phone, date: w.date, time: w.time, persons, duration: Number(w.duration) || 2,
+            status: 'Accepted', source: 'Waitlist', lang: w.lang || LANG,
+        };
+        const made = await addDoc(collection(db, 'reservations'), { ...data, createdAt: serverTimestamp() });
         await deleteDoc(doc(db, 'waitlist', id));
-        $(`wl-card-${id}`)?.remove();
-        const link = bookingLink({ id: refDoc.id, lang: w.lang });
-        const arName = st.restaurantAr || st.restaurant;
-        const msg = `Hello ${w.name}, your reservation at ${st.restaurant} on ${w.date} at ${w.time} for ${persons} guest(s) is CONFIRMED! ✅\nSee or cancel it: ${link}\nمرحبًا ${w.name}، تم تأكيد حجزك في ${arName} بتاريخ ${w.date} الساعة ${w.time} لـ ${persons} ضيوف! ✅\nلعرض الحجز أو إلغائه: ${link}`;
-        window.open(waLink(w.phone, msg), '_blank');
-    } catch (e) {
-        alert(t('error', { msg: e.message }));
-    }
+        if (openWhatsApp(w.phone, acceptedMsg({ ...data, id: made.id }))) notify(t('didAccept', { name: w.name }));
+    } catch (e) { failed(e); }
 }
 
 // ── WIRING ──
 bindActions({
-    login, logout,
+    logout,
+    togglePause,
+    testSound: chime,
     setView: (el) => setView(el.dataset.view),
-    togglePauseToday,
-    status: (el) => updateBookingStatus(el.dataset.id, el.dataset.status),
-    openModal: (el) => openModal(el.dataset.mode, el.dataset.id),
-    closeModal,
+    setTab: (el) => { st.tab = el.dataset.tab; renderToday(); },
+    status: (el) => setStatus(el.dataset.id, el.dataset.status),
+    toggleMore: (el) => { const id = el.dataset.id; if (st.open.has(id)) st.open.delete(id); else st.open.add(id); renderAll(); },
+    archive: (el) => archive(el.dataset.id),
+    reminder: (el) => { const b = findBooking(el.dataset.id); if (b) openWhatsApp(b.phone, reminderMsg(b)); },
+    askReview: (el) => { const b = findBooking(el.dataset.id); if (b) openWhatsApp(b.phone, reviewMsg(b)); },
+    openSheet: () => openSheet(),
+    editBooking: (el) => openSheet(el.dataset.id),
+    closeSheet,
+    closeSheetBg: (el, e) => { if (e.target === el) closeSheet(); },
+    qty: (el) => { $('m-guests').value = Math.max(1, Math.min(50, (parseInt($('m-guests').value, 10) || 1) + Number(el.dataset.n))); updateHint(); },
     saveBooking,
-    archive: (el) => archiveBooking(el.dataset.id),
-    askForReview: (el) => askForReview(el.dataset.id),
-    sendReminder: (el) => sendReminder(el.dataset.id),
-    setBlockType: (el) => setBlockType(el.dataset.type),
-    toggleBlockSlot: (el) => {
-        const s = el.dataset.slot;
-        if (st.blockSlots.has(s)) st.blockSlots.delete(s); else st.blockSlots.add(s);
-        renderBlockSlotGrid();
+    calMode: (el) => { st.calMode = el.dataset.mode; st.calDay = ''; $('booking-search').value = ''; renderCalendar(); },
+    calDay: (el) => { st.calDay = st.calDay === el.dataset.date ? '' : el.dataset.date; $('cal-date').value = ''; renderCalendar(); },
+    venueTab: (el) => setVenueTab(el.dataset.tab),
+    blockType: (el) => {
+        st.blockType = el.dataset.type;
+        document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b === el));
+        $('slot-picker').hidden = st.blockType !== 'slots';
     },
+    toggleSlot: (el) => { const s = el.dataset.slot; if (st.blockSlots.has(s)) st.blockSlots.delete(s); else st.blockSlots.add(s); renderSlotGrid(); },
     saveBlock,
-    removeBlock: (el) => removeBlock(el.dataset.date, el.dataset.type),
+    unblock: (el) => unblock(el.dataset.date, el.dataset.type),
     pickFile: (el) => $(el.dataset.target).click(),
-    addGalleryUrl: () => addUrl('prof-gallery-url', st.gallery, renderGalleryPreview),
-    addMenuUrl: () => addUrl('prof-menu-url', st.menuImages, renderMenuPreview),
-    removeGalleryImg: (el) => { st.gallery.splice(Number(el.dataset.index), 1); renderGalleryPreview(); },
-    removeMenuImg: (el) => { st.menuImages.splice(Number(el.dataset.index), 1); renderMenuPreview(); },
+    addGalleryUrl: () => addUrl('gallery-url', st.gallery),
+    addMenuUrl: () => addUrl('menu-url', st.menuImages),
+    removePhoto: (el) => { (el.dataset.list === 'gallery' ? st.gallery : st.menuImages).splice(Number(el.dataset.index), 1); renderPhotos(); },
     saveProfile,
-    staffAddMatch,
-    staffDeleteMatch: (el) => staffDeleteMatch(el.dataset.id),
-    contactWaitlist: (el) => contactWaitlist(el.dataset.id),
-    removeWaitlist: (el) => removeWaitlist(el.dataset.id),
-    bookFromWaitlist: (el) => bookFromWaitlist(el.dataset.id),
+    addEvent,
+    deleteEvent: (el) => deleteEvent(el.dataset.id),
+    waitBook: (el) => waitBook(el.dataset.id),
+    waitMessage: (el) => waitMessage(el.dataset.id),
+    waitRemove: (el) => waitRemove(el.dataset.id),
 });
 
-$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
-$('booking-search').addEventListener('input', (e) => filterBookings(e.target.value));
-$('block-date').addEventListener('change', () => { st.blockSlots.clear(); if (st.blockType === 'slots') renderBlockSlotGrid(); });
-$('staff-match-type').addEventListener('change', updateMatchForm);
-$('prof-gallery-file').addEventListener('change', (e) => uploadTo('gallery', e.target.files[0], 'gallery-upload-btn', 800, 0.8, 1, st.gallery, renderGalleryPreview));
-$('prof-menu-file').addEventListener('change', (e) => uploadTo('menu', e.target.files[0], 'menu-upload-btn', 1200, 0.85, 4 / 3, st.menuImages, renderMenuPreview));
-document.querySelectorAll('.prof-textarea').forEach(el => el.addEventListener('input', () => { el.style.borderColor = 'var(--gold)'; }));
-
-// Phones block sound until the first tap; play-and-pause once to allow it.
-$('notif-sound').src = AUDIO_SRC;
-const unlockSound = () => {
-    const sound = $('notif-sound');
-    sound.muted = true;
-    sound.play().then(() => { sound.pause(); sound.currentTime = 0; sound.muted = false; }).catch(() => {});
-    document.removeEventListener('click', unlockSound);
-    document.removeEventListener('touchstart', unlockSound);
-};
-document.addEventListener('click', unlockSound);
-document.addEventListener('touchstart', unlockSound);
-setInterval(recalculateDashboard, 10000);
-renderBlockSlotGrid();
+$('login-view').addEventListener('submit', login);
+$('booking-search').addEventListener('input', renderCalendar);
+$('cal-date').addEventListener('change', () => { st.calDay = $('cal-date').value; renderCalendar(); });
+$('block-date').addEventListener('change', () => { st.blockSlots.clear(); renderSlotGrid(); });
+$('ev-type').addEventListener('change', eventForm);
+$('gallery-file').addEventListener('change', (e) => uploadTo('gallery', e.target, 'gallery-btn', 800, 0.8, 1, st.gallery));
+$('menu-file').addEventListener('change', (e) => uploadTo('menu', e.target, 'menu-btn', 1200, 0.85, null, st.menuImages));
+$('m-now').addEventListener('change', seatNowChanged);
+$('m-date').addEventListener('change', () => { if (!editing) fillTimes(); updateHint(); });
+['m-time', 'm-guests', 'm-duration'].forEach(id => $(id).addEventListener('change', updateHint));
+setInterval(tick, 10000);
+setInterval(() => { if (!$('dashboard-view').hidden) { renderAll(); showPaused(); } }, 60000);

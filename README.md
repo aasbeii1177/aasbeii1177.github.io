@@ -18,7 +18,7 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 | `js/fb-*.js` | Firebase setup. The SDK version is set in one place per module (now 12.19.0) |
 | `js/lang.js` | Sends Arabic-language visitors to `index_ar.html` (unless they picked English) |
 | `sw.js`, `js/sw-register.js`, `manifest*.json` | Home screen app (PWA) for the customer site |
-| `staff/` | Restaurant staff portal (`staff/js/staff.js`, `staff/js/i18n.js`, `staff/css/`, its own `sw.js`) |
+| `staff/` | Restaurant staff portal (`staff/js/staff.js`, `staff/js/i18n.js`, `staff/css/staff.css`, its own `sw.js`) |
 | `admin.html`, `js/admin.js`, `css/admin.css` | Admin panel |
 | `privacy.html`, `privacy_ar.html` | Short privacy note |
 | `img/` | Logo (transparent), hero image (laptops), sharing image, app icons, default venue drawing |
@@ -29,6 +29,33 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
+## New in v8: staff and admin redesign
+
+Same logo, colours and fonts as the customer site. The database rules are the same as v6 and v7.
+
+**Staff portal**
+- Four screens: Today, Calendar, Waitlist, Venue. Today is split into New, Arriving and Seated.
+- Each booking shows one main button. Call, WhatsApp reminder, edit and cancel are behind the three dots.
+- New requests show how many seats are already booked at that time.
+- Seat, Finish, No-show and Cancel can be undone for a few seconds.
+- Walk-ins can be seated straight away, and their name and phone are optional.
+- The alert sound is made in the browser instead of loaded from another website.
+
+**Admin page**
+- Side menu: Overview, Venues, Requests, Reports, Settings.
+- A venue is set up in five tabs. Mistakes open the right tab and mark the field.
+- Live / Hidden works with one press.
+- Overview lists the restaurants that haven't answered booking requests.
+- Deleting a venue asks you to type its name.
+
+## Updating from v6 or v7
+
+1. Upload all the files, replacing the old ones.
+2. Delete these from the repo if they are there: `staff/css/staff-en.css`, `staff/css/staff-ar.css`, `css/customer-en.css`, `css/customer-ar.css`, `css/shared.css`.
+3. Reload the staff portal once on each restaurant's device.
+
+Nothing to do in Firebase if the v6 rules are already published.
+
 ## New in v7: customer site redesign
 
 - Same logo, colours and fonts, new layout. English and Arabic share one stylesheet.
@@ -37,9 +64,6 @@ New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 - The 15-minute rule is shown above the button as a sentence. The tick box is gone.
 - The phone's Back button returns to the list instead of leaving the site.
 - The homepage photo set in the admin page shows on laptops only.
-- The staff and admin portals still have the old look. The database rules are the same as v6.
-
-If v6 is already live: upload these files and delete `css/customer-en.css`, `css/customer-ar.css` and `css/shared.css` from the repo. Nothing to do in Firebase.
 
 ## What changed in v6
 

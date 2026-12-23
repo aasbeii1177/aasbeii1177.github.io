@@ -1,53 +1,444 @@
-// Tawelty admin portal (admin.html).
+// Tawelty admin page (admin.html).
+// Views: Overview, Venues (list + editor), Requests, Reports, Settings.
 import { app, db, firebaseConfig, ADMIN_EMAIL, initializeApp } from './fb-app.js';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword } from './fb-auth.js';
 import {
     collection, addDoc, doc, setDoc, getDocs, getDoc, deleteDoc, updateDoc, query, where, deleteField, writeBatch, serverTimestamp
 } from './fb-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from './fb-storage.js';
-import { esc, bindActions, $ } from './utils.js';
+import { esc, bgUrl, PLACEHOLDER_IMG, digitsOnly, formatDate, formatTime12, bindActions, $ } from './utils.js';
+import { damascusDateStr } from './time.js';
+import { venueSettings } from './booking-core.js';
 import { syncBookings, clearOrphanSlots } from './sync.js';
 
 const auth = getAuth(app);
 const storage = getStorage(app);
 
-let editingId = null;
-let editingOldName = '';
-let peakChart = null;
-let reportRows = [];
-let filterYear = new Date().getFullYear();
-let accountsRestaurant = '';
-let heroFile = null;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const st = {
+    venues: [],          // [{ id, ...data }]
+    editing: null,       // venue id, 'new', or null
+    original: null,      // the venue as it was opened
+    live: true,          // the Live / Hidden switch
+    dirty: false,
+    request: null,       // the Join us request a new venue comes from
+    reportRows: [],
+    heroFile: null,
+};
 
-// ── AUTH ──
-function login() {
-    signInWithEmailAndPassword(auth, $('email').value.trim(), $('password').value).catch((error) => {
-        $('login-error').textContent = error.code === 'auth/invalid-credential' ? 'Wrong email or password.' : error.message;
-        $('login-error').classList.remove('hidden');
-    });
+// ── SMALL HELPERS ──
+let toastTimer;
+function notify(text) {
+    $('toast').textContent = text;
+    $('toast').classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('on'), 5000);
 }
-const logout = () => signOut(auth).then(() => window.location.reload());
+const failed = (e) => { console.error(e); notify('Something went wrong: ' + (e.message || e)); };
+const val = (id) => $(id).value.trim();
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+async function busy(btnId, label, work) {
+    const btn = $(btnId), before = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = label;
+    try { return await work(); } finally { btn.disabled = false; btn.textContent = before; }
+}
+function badge(view, n) { const el = $(`dot-${view}`); el.hidden = !n; el.textContent = n; }
 
-onAuthStateChanged(auth, (user) => {
-    const show = (dash) => {
-        $('login-section').classList.toggle('hidden', dash);
-        $('dashboard-section').classList.toggle('hidden', !dash);
-    };
-    if (!user) return show(false);
-    if (user.email !== ADMIN_EMAIL) {
-        signOut(auth);
-        show(false);
-        $('login-error').textContent = 'Access denied. Admin credentials required.';
-        $('login-error').classList.remove('hidden');
-        return;
-    }
-    show(true);
-    loadRestaurants();
-    refreshRequestsBadge();
+// ── SIGN IN ──
+function login(e) {
+    e.preventDefault();
+    $('login-error').hidden = true;
+    $('login-btn').textContent = 'Signing in…';
+    signInWithEmailAndPassword(auth, val('email'), $('password').value).catch((err) =>
+        showLogin(['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-email'].includes(err.code) ? 'Wrong email or password.' : err.message));
+}
+function showLogin(msg = '') {
+    $('login-section').hidden = false;
+    $('dashboard-section').hidden = true;
+    $('login-btn').textContent = 'Sign in';
+    if (msg) { $('login-error').textContent = msg; $('login-error').hidden = false; }
+}
+const logout = () => { if (leaveEditor()) signOut(auth).then(() => window.location.reload()); };
+
+onAuthStateChanged(auth, async (user) => {
+    if (!user) return showLogin();
+    if (user.email !== ADMIN_EMAIL) { await signOut(auth); return showLogin('This page is for the Tawelty admin only.'); }
+    $('login-section').hidden = true;
+    $('dashboard-section').hidden = false;
+    $('who').textContent = user.email;
+    try { await loadVenues(); } catch (e) { failed(e); }
+    setView('overview');
+    loadRequests();
 });
 
-// ── IMAGES ──
+// ── VIEWS ──
+function setView(view) {
+    if (view !== 'venues' && !leaveEditor()) return;
+    ['overview', 'venues', 'requests', 'reports', 'settings'].forEach(v => { $(`view-${v}`).hidden = v !== view; });
+    document.querySelectorAll('.nav-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.nav === view);
+        if (b.dataset.nav === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+    if (view === 'overview') loadOverview();
+    if (view === 'venues') renderVenues();
+    if (view === 'requests') loadRequests();
+    if (view === 'reports') openReports();
+    if (view === 'settings') loadHero();
+}
+
+// ── OVERVIEW ──
+async function loadOverview() {
+    const today = damascusDateStr();
+    try {
+        const read = async (f, v) => (await getDocs(query(collection(db, 'reservations'), where(f, '==', v)))).docs.map(d => d.data()).filter(b => !b.archived);
+        const [day, pending] = await Promise.all([read('date', today), read('status', 'Pending')]);
+        const on = day.filter(b => b.status !== 'Declined');
+        const waiting = pending.filter(b => b.date >= today);
+        const guests = on.filter(b => b.status !== 'No-Show').reduce((n, b) => n + (parseInt(b.persons, 10) || 0), 0);
+        const live = st.venues.filter(v => v.isOpen !== false).length;
+        $('ov-kpis').innerHTML = [
+            [on.length, 'Bookings today', plural(guests, 'guest')],
+            [waiting.length, 'Waiting for an answer', 'today and later'],
+            [live, 'Venues live', plural(st.venues.length - live, 'hidden', 'hidden')],
+        ].map(([n, l, sub]) => `<div class="kpi"><b>${n}</b>${l}<span>${sub}</span></div>`).join('');
+
+        const by = (list) => { const m = new Map(); list.forEach(b => m.set(b.restaurant, [...(m.get(b.restaurant) || []), b])); return [...m].sort((a, b) => b[1].length - a[1].length); };
+        const age = (b) => { const ms = b.createdAt?.toMillis?.(); if (!ms) return ''; const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? `${m} min` : m < 2880 ? plural(Math.round(m / 60), 'hour') : plural(Math.round(m / 1440), 'day'); };
+        $('ov-waiting').innerHTML = by(waiting).map(([name, list]) => {
+            const v = st.venues.find(x => x.name === name);
+            const oldest = [...list].sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0))[0];
+            const phone = v && digitsOnly(v.phone);
+            return `<div class="row"><div><b>${esc(name)}</b><span>${plural(list.length, 'request')}${age(oldest) ? `, oldest ${age(oldest)} ago` : ''}</span></div>${phone ? `<a class="btn btn-quiet" href="tel:${phone.startsWith('0') ? '' : '+'}${phone}">Call</a>` : ''}</div>`;
+        }).join('') || '<p class="none">Every request has been answered.</p>';
+        $('ov-today').innerHTML = by(on).map(([name, list]) => `<div class="row"><div><b>${esc(name)}</b></div><span>${plural(list.length, 'booking')}, ${plural(list.reduce((n, b) => n + (parseInt(b.persons, 10) || 0), 0), 'guest')}</span></div>`).join('')
+            || '<p class="none">No bookings today yet.</p>';
+    } catch (e) { failed(e); }
+}
+
+// ── VENUES ──
+async function loadVenues() {
+    const snap = await getDocs(collection(db, 'restaurants'));
+    st.venues = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+function renderVenues() {
+    const q = val('v-search').toLowerCase();
+    const list = st.venues.filter(v => !q || [v.name, v.nameAr, v.location, v.city].some(x => String(x || '').toLowerCase().includes(q)));
+    $('v-items').innerHTML = list.map(v => `<button type="button" class="v-item ${st.editing === v.id ? 'on' : ''}" data-action="editVenue" data-id="${esc(v.id)}">
+        <div><b>${esc(v.name)}</b><span>${esc([v.location, v.city && v.city !== 'Damascus' ? v.city : ''].filter(Boolean).join(', '))}</span></div>
+        <em class="${v.isOpen === false ? 'off' : ''}">${v.isOpen === false ? 'Hidden' : 'Live'}</em></button>`).join('')
+        || `<p class="none">${st.venues.length ? 'No venue matches.' : 'No venues yet.'}</p>`;
+}
+
+// Asks before throwing away typing. Returns true when it's fine to go on.
+function leaveEditor() {
+    if (st.dirty && !confirm('You have changes that aren’t saved. Leave without saving?')) return false;
+    st.dirty = false;
+    return true;
+}
+function closeEditor() {
+    if (!leaveEditor()) return;
+    st.editing = null;
+    st.request = null;
+    $('ed-box').hidden = true;
+    $('ed-empty').hidden = false;
+    $('venues').classList.remove('editing');
+    renderVenues();
+}
+
+const HOURS = [];
+for (let h = 0; h <= 24; h += 0.5) HOURS.push(h);
+const hourText = (h) => (h === 24 ? '12:00 AM (midnight)' : h === 12 ? '12:00 PM (noon)' : formatTime12(h));
+function fillHours() {
+    const opts = (list) => list.map(h => `<option value="${h}">${hourText(h)}</option>`).join('');
+    $('res-open').innerHTML = opts(HOURS.filter(h => h < 24));
+    $('res-close').innerHTML = opts(HOURS.filter(h => h > 0));
+    $('res-last-seating').innerHTML = '<option value="">1 hour before closing</option>' + opts(HOURS.filter(h => h < 24));
+}
+
+const TEXT_FIELDS = {
+    'res-name': 'name', 'res-name-ar': 'nameAr', 'res-location': 'location', 'res-location-ar': 'locationAr', 'res-cuisine-ar': 'cuisineAr',
+    'res-image': 'image', 'res-price': 'price', 'res-description': 'description', 'res-description-ar': 'descriptionAr', 'res-menu-pdf': 'menuPdfUrl',
+    'res-phone': 'phone', 'res-map': 'mapUrl', 'res-btn-text': 'btnText', 'res-btn-text-ar': 'btnTextAr',
+};
+
+function fillEditor(v, id) {
+    st.editing = id;
+    st.original = v;
+    st.live = v.isOpen !== false;
+    Object.entries(TEXT_FIELDS).forEach(([el, key]) => { $(el).value = v[key] ?? ''; });
+    const fan = v.venueType === 'fanzone';
+    $('res-venue-type').value = fan ? 'fanzone' : 'restaurant';
+    $('res-cuisine').value = fan ? '' : v.cuisine || '';
+    $('res-category').value = fan ? v.cuisine || '' : '';
+    $('res-city').value = v.city || 'Damascus';
+    if (!v.price) $('res-price').value = '$$';
+    const s = venueSettings(v);
+    $('res-open').value = String(s.open);
+    $('res-close').value = String(s.close);
+    $('res-last-seating').value = s.lastSeating === null ? '' : String(s.lastSeating);
+    $('res-capacity').value = v.capacity ?? '';
+    $('res-tables').value = v.tables ?? '';
+    $('res-online-tables').value = v.onlineTables ?? '';
+    $('res-duration').value = v.duration ?? 3;
+    $('res-max-party').value = v.maxParty ?? '';
+    $('res-vip').value = v.vipThreshold ?? 3;
+    $('mgr-username').value = '';
+    $('mgr-pass').value = '';
+    const isNew = id === 'new';
+    $('ed-title').textContent = isNew ? 'New venue' : v.name;
+    $('btn-save').textContent = isNew ? 'Create venue' : 'Save changes';
+    $('ed-links').hidden = $('delete-wrap').hidden = $('accounts-wrap').hidden = $('btn-add-login').hidden = isNew;
+    $('new-login-hint').hidden = !isNew;
+    if (!isNew) {
+        const q = encodeURIComponent(v.name);
+        $('link-book').textContent = `https://taweltysy.com/?restaurant=${q}`;
+        $('link-page').textContent = `https://taweltysy.com/?venue=${q}`;
+        loadLogins();
+    }
+    const r = st.request;
+    $('ed-req').hidden = !(isNew && r);
+    if (r) $('ed-req').textContent = `From a Join us request by ${r.ownerName}${r.phone ? `, +${r.phone}` : ''}. Add the hours, tables and a staff login, then create the venue.`;
+    document.querySelectorAll('#ed-tabs .chip').forEach(c => c.classList.remove('miss'));
+    document.querySelectorAll('#ed-box .bad').forEach(x => x.classList.remove('bad'));
+    showLive();
+    toggleKind();
+    showCover();
+    setTab('basics');
+    $('ed-empty').hidden = true;
+    $('ed-box').hidden = false;
+    $('venues').classList.add('editing');
+    st.dirty = false;
+    renderVenues();
+    window.scrollTo(0, 0);
+}
+
+async function editVenue(id) {
+    if (!leaveEditor()) return;
+    try {
+        const snap = await getDoc(doc(db, 'restaurants', id));
+        if (!snap.exists()) { notify('That venue no longer exists.'); await loadVenues(); return renderVenues(); }
+        st.request = null;
+        fillEditor(snap.data(), id);
+    } catch (e) { failed(e); }
+}
+function newVenue(prefill = {}, request = null) {
+    if (!leaveEditor()) return;
+    st.request = request;
+    fillEditor({ openTime: 12, closeTime: 24, ...prefill }, 'new');
+    if (request) st.dirty = true;
+}
+
+function setTab(tab) {
+    document.querySelectorAll('#ed-tabs .chip').forEach(c => c.classList.toggle('active', c.dataset.tab === tab));
+    ['basics', 'hours', 'photos', 'contact', 'logins'].forEach(k => { $(`ed-${k}`).hidden = k !== tab; });
+    // On a phone the tabs scroll sideways: keep the open one in view.
+    const bar = $('ed-tabs'), chip = bar.querySelector('.active');
+    bar.scrollLeft += chip.getBoundingClientRect().left + chip.offsetWidth / 2 - bar.getBoundingClientRect().left - bar.clientWidth / 2;
+}
+function toggleKind() {
+    const fan = $('res-venue-type').value === 'fanzone';
+    $('cuisine-fields').hidden = fan;
+    $('category-field').hidden = !fan;
+}
+function showCover() { $('cover').style.backgroundImage = bgUrl(val('res-image'), PLACEHOLDER_IMG); }
+function showLive() {
+    $('ed-live').textContent = st.live ? 'Live on the site' : 'Hidden';
+    $('ed-live').classList.toggle('on', st.live);
+    $('ed-live').setAttribute('aria-pressed', String(st.live));
+}
+
+// For a saved venue the switch works at once. A new venue keeps the choice until it's created.
+async function toggleLive() {
+    const next = !st.live;
+    if (st.editing === 'new') { st.live = next; return showLive(); }
+    if (!next && !confirm('Hide this venue? Guests won’t see it or book it until you make it live again.')) return;
+    try {
+        await updateDoc(doc(db, 'restaurants', st.editing), { isOpen: next });
+        st.live = next;
+        const v = st.venues.find(x => x.id === st.editing);
+        if (v) v.isOpen = next;
+        showLive();
+        renderVenues();
+        notify(next ? 'The venue is live on the site.' : 'The venue is hidden from guests.');
+    } catch (e) { failed(e); }
+}
+
+// Points at the first problem and opens its tab.
+function complain(id, text) {
+    const pane = $(id).closest('#ed-basics, #ed-hours, #ed-photos, #ed-contact, #ed-logins');
+    const tab = pane.id.slice(3);
+    setTab(tab);
+    document.querySelector(`#ed-tabs .chip[data-tab="${tab}"]`).classList.add('miss');
+    $(id).classList.add('bad');
+    $(id).focus();
+    notify(text);
+    return null;
+}
+
+function readForm() {
+    document.querySelectorAll('#ed-tabs .chip').forEach(c => c.classList.remove('miss'));
+    const isNew = st.editing === 'new';
+    const d = {};
+    Object.entries(TEXT_FIELDS).forEach(([el, key]) => { d[key] = val(el); });
+    const same = (v) => String(v.name || '').trim().toLowerCase() === d.name.toLowerCase();
+    if (!d.name) return complain('res-name', 'Please add the name in English.');
+    if (st.venues.some(v => v.id !== st.editing && same(v))) return complain('res-name', 'Another venue already has this name. Bookings are linked by name, so each needs its own.');
+    if (!d.location) return complain('res-location', 'Please add the area.');
+    const number = (id) => { const n = parseFloat($(id).value); return isNaN(n) ? null : n; };
+    const capacity = number('res-capacity'), tables = number('res-tables');
+    if (!(capacity >= 1)) return complain('res-capacity', 'Please add the number of seats.');
+    if (!(tables >= 1)) return complain('res-tables', 'Please add the number of tables.');
+    const openTime = Number($('res-open').value), closeTime = Number($('res-close').value);
+    if (closeTime <= openTime) return complain('res-close', 'Closing time must be after opening time.');
+    const last = $('res-last-seating').value;
+    if (last !== '' && (Number(last) < openTime || Number(last) >= closeTime)) return complain('res-last-seating', 'The last booking must be between opening and closing time.');
+    const duration = number('res-duration') ?? 3;
+    if (duration < 0.5 || duration > 8) return complain('res-duration', 'Hours per visit must be between 0.5 and 8.');
+    const online = number('res-online-tables');
+    if (online !== null && online > tables) return complain('res-online-tables', 'This can’t be more than the number of tables.');
+    for (const [id, u] of [['res-image', d.image], ['res-menu-pdf', d.menuPdfUrl], ['res-map', d.mapUrl]]) {
+        if (u && !/^(https?:\/\/|data:image\/)/i.test(u)) return complain(id, 'Links must start with https://');
+    }
+    const fan = $('res-venue-type').value === 'fanzone';
+    const maxParty = number('res-max-party');
+    return Object.assign(d, {
+        city: $('res-city').value, venueType: fan ? 'fanzone' : 'restaurant',
+        cuisine: fan ? (val('res-category') || 'Fan Zone') : (val('res-cuisine') || 'General'),
+        cuisineAr: fan ? '' : d.cuisineAr,
+        price: d.price || '$$', isOpen: st.live,
+        capacity, tables, onlineTables: online ?? tables, duration, openTime, closeTime,
+        vipThreshold: number('res-vip') || 3,
+        // An emptied optional field is removed from a saved venue, and left out of a new one.
+        ...(last !== '' ? { lastSeating: Number(last) } : isNew ? {} : { lastSeating: deleteField() }),
+        ...(maxParty ? { maxParty } : isNew ? {} : { maxParty: deleteField() }),
+    });
+}
+
+function readLogin() {
+    const username = val('mgr-username').toLowerCase().replace(/\s+/g, '_');
+    const pass = $('mgr-pass').value;
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(username)) return complain('mgr-username', 'Please add a username using English letters, numbers, dots or underscores.');
+    if (pass.length < 6) return complain('mgr-pass', 'The password needs at least 6 characters.');
+    return { username, pass, email: `${username}@tawelty.com` };
+}
+
+async function saveVenue() {
+    const data = readForm();
+    if (!data) return;
+    const isNew = st.editing === 'new';
+    const loginData = isNew ? readLogin() : null;
+    if (isNew && !loginData) return;
+    try {
+        await busy('btn-save', isNew ? 'Creating…' : 'Saving…', async () => {
+            if (isNew) {
+                // The login comes first: if the username is taken, nothing else has been created.
+                // If the venue then fails to save, trying again doesn't create the login twice.
+                const key = `${loginData.email}|${data.name}`;
+                if (st.loginMade !== key) { await createLogin(loginData, data.name); st.loginMade = key; }
+                const made = await addDoc(collection(db, 'restaurants'), { ...data, gallery: [], menuImages: [] });
+                if (st.request) await updateDoc(doc(db, 'signup_requests', st.request.id), { status: 'accepted', acceptedAt: serverTimestamp() });
+                st.editing = made.id;
+            } else {
+                await updateDoc(doc(db, 'restaurants', st.editing), data);
+                const old = st.original.name;
+                if (data.name !== old) {
+                    // Staff logins are linked by name, so move them to the new name.
+                    const snap = await getDocs(query(collection(db, 'managers'), where('restaurant', '==', old)));
+                    await Promise.all(snap.docs.map(d => updateDoc(doc(db, 'managers', d.id), { restaurant: data.name })));
+                }
+            }
+        });
+        const renamed = !isNew && data.name !== st.original.name;
+        st.dirty = false;
+        st.request = null;
+        await loadVenues();
+        const fresh = st.venues.find(v => v.id === st.editing);
+        const { id, ...rest } = fresh;
+        fillEditor(rest, id);
+        if (isNew) { setTab('logins'); loadRequests(); }
+        notify(isNew ? `${data.name} is ready. Staff sign in as ${loginData.username}.` : renamed ? 'Saved. Bookings made under the old name keep the old name.' : 'Saved.');
+    } catch (e) {
+        if (e.code === 'auth/email-already-in-use') complain('mgr-username', 'That username is taken. Please choose another.');
+        else failed(e);
+    }
+}
+
+async function deleteVenue() {
+    const v = st.venues.find(x => x.id === st.editing);
+    if (!v || prompt(`This removes ${v.name} from Tawelty and can’t be undone.\n\nType the venue’s name to confirm:`) !== v.name) return;
+    try {
+        await deleteDoc(doc(db, 'restaurants', v.id));
+        st.dirty = false;
+        await loadVenues();
+        closeEditor();
+        notify(`${v.name} was deleted.`);
+    } catch (e) { failed(e); }
+}
+
+async function copyLink(el) {
+    const text = $(el.dataset.from).textContent;
+    try { await navigator.clipboard.writeText(text); notify('Link copied.'); } catch { prompt('Copy this link:', text); }
+}
+
+// ── STAFF LOGINS ──
+// Creates the sign-in account on a second Firebase app, so the admin stays signed in.
+async function createLogin({ email, pass, username }, restaurant) {
+    const second = getAuth(initializeApp(firebaseConfig, 'Secondary-' + Date.now()));
+    await createUserWithEmailAndPassword(second, email, pass);
+    await signOut(second);
+    await setDoc(doc(db, 'managers', email), { restaurant, username, createdAt: serverTimestamp() });
+}
+async function loadLogins() {
+    const box = $('accounts-list'), forId = st.editing;
+    box.innerHTML = '<p class="none">Loading…</p>';
+    try {
+        const snap = await getDocs(query(collection(db, 'managers'), where('restaurant', '==', st.original.name)));
+        if (st.editing !== forId) return;
+        box.innerHTML = snap.docs.map(d => {
+            const username = d.data().username || d.id.replace('@tawelty.com', '');
+            const data = `data-email="${esc(d.id)}" data-username="${esc(username)}"`;
+            return `<div class="row"><div><b dir="ltr">${esc(username)}</b></div><div class="acts"><button type="button" class="btn btn-quiet" data-action="resetPassword" ${data}>New password</button><button type="button" class="btn danger" data-action="deleteLogin" ${data}>Remove</button></div></div>`;
+        }).join('') || '<p class="none">No logins yet. Nobody can answer bookings for this venue.</p>';
+    } catch (e) { box.innerHTML = '<p class="none">Couldn’t load the logins.</p>'; console.error(e); }
+}
+async function addLogin() {
+    const data = readLogin();
+    if (!data) return;
+    try {
+        await busy('btn-add-login', 'Adding…', () => createLogin(data, st.original.name));
+        $('mgr-username').value = '';
+        $('mgr-pass').value = '';
+        notify(`Login added: ${data.username}`);
+        loadLogins();
+    } catch (e) {
+        if (e.code === 'auth/email-already-in-use') complain('mgr-username', 'That username is taken. Please choose another.');
+        else failed(e);
+    }
+}
+async function deleteLogin(el) {
+    if (!confirm(`Remove ${el.dataset.username}? They lose access to the staff portal straight away.`)) return;
+    try { await deleteDoc(doc(db, 'managers', el.dataset.email)); loadLogins(); } catch (e) { failed(e); }
+}
+// A browser can't change another person's password. If the sign-in account still
+// exists, it has to be deleted in the Firebase console first; the staff access
+// record is only replaced once the new password works.
+async function resetPassword(el) {
+    const { email, username } = el.dataset;
+    const pass = prompt(`New password for ${username} (at least 6 characters):`);
+    if (pass === null) return;
+    if (pass.trim().length < 6) return notify('The password needs at least 6 characters.');
+    try {
+        await createLogin({ email, pass, username }, st.original.name);
+        notify(`New password set for ${username}.`);
+        loadLogins();
+    } catch (e) {
+        if (e.code === 'auth/email-already-in-use') alert(`Firebase only lets you change this password in two steps:\n\n1. In the Firebase console, open Authentication → Users and delete ${email}.\n2. Come back here and press New password again.\n\nTheir staff access stays in place meanwhile.`);
+        else failed(e);
+    }
+}
+
+// ── PHOTOS ──
 // Shrinks and centre-crops a photo before upload (16/10 cards, 2/1 home photo).
 function compressImage(file, maxWidth, quality, aspectRatio = null) {
     return new Promise((resolve, reject) => {
@@ -77,600 +468,132 @@ function compressImage(file, maxWidth, quality, aspectRatio = null) {
 
 const cleanName = (name) => name.replace(/[^\w.\-]+/g, '_').slice(-60);
 
-async function handleImageUpload(file) {
-    if (!file) return;
-    const status = $('upload-status');
-    status.textContent = '⏳ Uploading image…';
-    status.className = 'upload-status loading';
-    status.style.display = 'block';
-    try {
-        const blob = await compressImage(file, 800, 0.8, 16 / 10);
-        const storageRef = ref(storage, `restaurants/card_${Date.now()}_${cleanName(file.name)}`);
-        await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-        $('res-image').value = await getDownloadURL(storageRef);
-        status.textContent = '✅ Image uploaded successfully!';
-        status.className = 'upload-status ok';
-    } catch (e) {
-        status.textContent = '❌ Upload failed: ' + e.message;
-        status.className = 'upload-status';
-        status.style.color = 'var(--red)';
-    }
+async function uploadPhoto(path, file, width, quality, ratio) {
+    const blob = await compressImage(file, width, quality, ratio);
+    const storageRef = ref(storage, path);
+    await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+    return getDownloadURL(storageRef);
 }
-
-function handleHeroImage(file) {
+async function uploadCard(input) {
+    const file = input.files[0];
+    input.value = '';
     if (!file) return;
-    heroFile = file;
-    $('hero-image-text').value = `${file.name} (ready to save)`;
-    $('hero-upload-status').textContent = '✅ Image selected — press Save Background to upload.';
-    $('hero-upload-status').style.display = 'block';
-}
-
-async function saveHomepageSettings() {
-    if (!heroFile) return alert('Please select a background image first.');
-    const btn = $('btn-save-hero');
-    btn.textContent = '⏳ Uploading…';
     try {
-        const blob = await compressImage(heroFile, 1920, 0.85, 2 / 1);
-        const storageRef = ref(storage, `homepage/background_${Date.now()}.jpg`);
-        await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-        const url = await getDownloadURL(storageRef);
+        $('res-image').value = await busy('image-btn', 'Uploading…', () => uploadPhoto(`restaurants/card_${Date.now()}_${cleanName(file.name)}`, file, 800, 0.8, 16 / 10));
+        st.dirty = true;
+        showCover();
+        notify('Photo uploaded. Save to publish it.');
+    } catch (e) { failed(e); }
+}
+async function loadHero() {
+    if (st.heroFile) return;
+    try {
+        const snap = await getDoc(doc(db, 'app_settings', 'homepage'));
+        $('hero-cover').style.backgroundImage = bgUrl(snap.exists() ? snap.data().backgroundImage : '', 'img/hero-damascus.webp');
+    } catch (e) { console.error(e); }
+}
+function chooseHero(input) {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    st.heroFile = file;
+    $('hero-cover').style.backgroundImage = `url('${URL.createObjectURL(file)}')`;
+    $('btn-hero').hidden = false;
+}
+async function saveHero() {
+    if (!st.heroFile) return;
+    try {
+        const url = await busy('btn-hero', 'Uploading…', () => uploadPhoto(`homepage/background_${Date.now()}.jpg`, st.heroFile, 1920, 0.85, 2));
         await setDoc(doc(db, 'app_settings', 'homepage'), { backgroundImage: url, updatedAt: serverTimestamp() });
-        showSuccess('✨ Homepage picture updated globally! (The site also ships img/hero-damascus.webp as the first picture new visitors see; replace that file to match.)');
-        $('hero-image-text').value = '';
-        $('hero-upload-status').style.display = 'none';
-        heroFile = null;
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.textContent = '✨ Save Background'; }
+        st.heroFile = null;
+        $('btn-hero').hidden = true;
+        notify('The home page photo is updated.');
+    } catch (e) { failed(e); }
 }
 
-// ── VENUE FORM ──
-const val = (id) => $(id).value.trim();
-const num = (id, fallback) => { const v = parseFloat($(id).value); return isNaN(v) ? fallback : v; };
-
-// Every field of the form, as saved on the restaurant document.
-function readForm() {
-    const venueType = $('res-venue-type').value || 'restaurant';
-    const tables = num('res-tables', 10);
-    const close = num('res-close', 22);
-    const data = {
-        name: val('res-name'),
-        nameAr: val('res-name-ar'),
-        city: $('res-city').value,
-        location: val('res-location'),
-        locationAr: val('res-location-ar'),
-        image: val('res-image'),
-        capacity: num('res-capacity', 20),
-        tables,
-        onlineTables: num('res-online-tables', tables),
-        duration: num('res-duration', 3),
-        openTime: num('res-open', 12),
-        closeTime: close === 0 ? 24 : close,
-        cuisine: venueType === 'fanzone' ? (val('res-category') || 'Fan Zone') : (val('res-cuisine') || 'General'),
-        cuisineAr: venueType === 'fanzone' ? '' : val('res-cuisine-ar'),
-        price: val('res-price') || '$$',
-        vipThreshold: num('res-vip', 3),
-        isOpen: $('res-isopen').value === 'true',
-        venueType,
-        btnText: val('res-btn-text'),
-        btnTextAr: val('res-btn-text-ar'),
-        description: val('res-description'),
-        descriptionAr: val('res-description-ar'),
-        menuPdfUrl: val('res-menu-pdf'),
-        phone: val('res-phone'),
-        mapUrl: val('res-map'),
-    };
-    const last = parseFloat($('res-last-seating').value);
-    const maxParty = parseInt($('res-max-party').value, 10);
-    return { data, last: isNaN(last) ? null : last, maxParty: isNaN(maxParty) ? null : maxParty };
-}
-
-function checkUrls(d) {
-    for (const [label, u] of [['Image', d.image], ['Menu link', d.menuPdfUrl], ['Google Maps link', d.mapUrl]]) {
-        if (u && !/^(https?:\/\/|data:image\/)/i.test(u)) { alert(`${label} must start with https://`); return false; }
-    }
-    return true;
-}
-
-async function createRestaurant() {
-    const { data, last, maxParty } = readForm();
-    const username = val('mgr-username').toLowerCase().replace(/\s+/g, '_');
-    const pass = $('mgr-pass').value;
-    if (!data.name || !data.location || !username || !pass || !$('res-capacity').value) {
-        return alert('Please fill all core fields including manager username and password.');
-    }
-    if (!checkUrls(data)) return;
-    if (last !== null) data.lastSeating = last;
-    if (maxParty !== null) data.maxParty = maxParty;
-    data.gallery = [];
-    data.menuImages = [];
-
-    const email = `${username}@tawelty.com`;
-    const btn = $('btn-submit');
-    btn.innerHTML = '<div class="loader"></div> Creating…';
-    btn.disabled = true;
-    try {
-        await addDoc(collection(db, 'restaurants'), data);
-        await createManagerAccount(email, pass, data.name, username);
-        showSuccess(`✨ Created! Manager logs in as: ${username}`);
-        clearInputs();
-        loadRestaurants();
-        $('btn-add-account').style.display = 'block';
-        $('extra-res-name').value = data.name;
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.innerHTML = '+ Create Everything'; btn.disabled = false; }
-}
-
-async function updateRestaurant() {
-    const { data, last, maxParty } = readForm();
-    if (!data.name || !data.location || !$('res-capacity').value || !$('res-duration').value || !$('res-tables').value) {
-        return alert('All fields required.');
-    }
-    if (!checkUrls(data)) return;
-    data.lastSeating = last === null ? deleteField() : last;
-    data.maxParty = maxParty === null ? deleteField() : maxParty;
-    const btn = $('btn-submit');
-    btn.innerHTML = '<div class="loader"></div> Saving…';
-    btn.disabled = true;
-    try {
-        await updateDoc(doc(db, 'restaurants', editingId), data);
-        if (data.name !== editingOldName) {
-            // Staff accounts are linked by name, so move them to the new name.
-            const snap = await getDocs(query(collection(db, 'managers'), where('restaurant', '==', editingOldName)));
-            await Promise.all(snap.docs.map(d => updateDoc(doc(db, 'managers', d.id), { restaurant: data.name })));
-            alert('Note: bookings made under the old name keep the old name. Staff will see new bookings under the new name.');
-        }
-        showSuccess('✏️ Venue updated successfully!');
-        cancelEdit();
-        loadRestaurants();
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.disabled = false; }
-}
-
-async function loadRestaurants() {
-    const box = $('restaurants-container');
-    box.innerHTML = '<p style="text-align:center; color:var(--text-hint); padding:20px 0; font-size:0.85rem;"><span class="loader"></span> Loading…</p>';
-    try {
-        const snap = await getDocs(collection(db, 'restaurants'));
-        if (snap.empty) { box.innerHTML = '<p style="text-align:center; color:var(--text-hint); padding:20px 0;">No venues found.</p>'; return; }
-        box.innerHTML = snap.docs.map(d => {
-            const r = d.data();
-            const tables = r.tables || 10;
-            const online = r.onlineTables !== undefined ? r.onlineTables : tables;
-            const badge = r.isOpen !== false
-                ? '<span class="badge badge-active">Active</span>'
-                : '<span class="badge badge-hidden">Hidden</span>';
-            return `
-            <div class="res-item">
-                <div class="res-info">
-                    <div class="res-name">${esc(r.name)} ${badge} <span style="font-weight:400; font-size:0.72rem; color:var(--text-hint);">${esc(r.city || 'Damascus')}</span></div>
-                    <div class="res-meta">${esc(r.location)} &nbsp;·&nbsp; ${esc(online)}/${esc(tables)} tables online &nbsp;·&nbsp; VIP after ${esc(r.vipThreshold || 3)} visits</div>
-                </div>
-                <div style="flex-shrink:0;">
-                    <button type="button" class="btn-action" style="background:rgba(201,168,76,0.12); color:var(--gold-dark);" data-action="openAccounts" data-name="${esc(r.name)}" title="Manager accounts">👤</button>
-                    <button type="button" class="btn-action" style="background:rgba(39,174,96,0.1); color:#27ae60;" data-action="copyBookingLink" data-name="${esc(r.name)}" title="Copy booking link">🔗</button>
-                    <button type="button" class="btn-action btn-edit" data-action="startEdit" data-id="${esc(d.id)}" title="Edit">✏️</button>
-                    <button type="button" class="btn-action btn-delete" data-action="deleteRestaurant" data-id="${esc(d.id)}" data-name="${esc(r.name)}" title="Delete">🗑️</button>
-                </div>
-            </div>`;
-        }).join('');
-    } catch (e) { console.error(e); }
-}
-
-async function startEdit(id) {
-    let r = {};
-    try {
-        const snap = await getDoc(doc(db, 'restaurants', id));
-        if (snap.exists()) r = snap.data();
-    } catch (e) { console.error(e); return; }
-    editingId = id;
-    editingOldName = r.name || '';
-    const set = (fid, v) => { $(fid).value = v ?? ''; };
-    set('res-name', r.name);
-    set('res-name-ar', r.nameAr);
-    $('res-venue-type').value = r.venueType || 'restaurant';
-    toggleVenueType();
-    set('res-category', r.venueType === 'fanzone' ? r.cuisine : '');
-    $('res-city').value = r.city || 'Damascus';
-    set('res-location', r.location);
-    set('res-location-ar', r.locationAr);
-    set('res-image', r.image);
-    const status = $('upload-status');
-    if ((r.image || '').length > 500) { status.textContent = '✅ Saved image attached'; status.className = 'upload-status ok'; status.style.display = 'block'; }
-    else status.style.display = 'none';
-    set('res-capacity', r.capacity ?? 20);
-    set('res-tables', r.tables ?? 10);
-    set('res-online-tables', r.onlineTables ?? r.tables ?? 10);
-    set('res-duration', r.duration ?? 3);
-    set('res-open', r.openTime ?? 12);
-    set('res-close', r.closeTime ?? 22);
-    set('res-last-seating', r.lastSeating);
-    set('res-max-party', r.maxParty);
-    set('res-cuisine', r.venueType === 'fanzone' ? '' : r.cuisine);
-    set('res-cuisine-ar', r.cuisineAr);
-    set('res-price', r.price || '$$');
-    set('res-vip', r.vipThreshold || 3);
-    $('res-isopen').value = r.isOpen !== false ? 'true' : 'false';
-    set('res-description', r.description);
-    set('res-description-ar', r.descriptionAr);
-    set('res-menu-pdf', r.menuPdfUrl);
-    set('res-phone', r.phone);
-    set('res-map', r.mapUrl);
-    set('res-btn-text', r.btnText);
-    set('res-btn-text-ar', r.btnTextAr);
-    $('form-title').textContent = 'Edit Venue';
-    $('btn-submit').textContent = 'Save Changes';
-    $('manager-section').style.display = 'none';
-    $('btn-cancel').style.display = 'block';
-    window.scrollTo(0, 0);
-}
-
-function cancelEdit() {
-    editingId = null;
-    editingOldName = '';
-    clearInputs();
-    $('form-title').textContent = 'Setup New Venue';
-    $('btn-submit').textContent = '+ Create Everything';
-    $('manager-section').style.display = 'block';
-    $('btn-cancel').style.display = 'none';
-}
-
-function clearInputs() {
-    ['res-name', 'res-name-ar', 'res-location', 'res-location-ar', 'res-image', 'res-capacity', 'res-tables', 'res-online-tables',
-        'res-duration', 'res-open', 'res-close', 'res-last-seating', 'res-max-party', 'res-cuisine', 'res-cuisine-ar', 'res-category',
-        'mgr-username', 'mgr-pass', 'res-description', 'res-description-ar', 'res-menu-pdf', 'res-phone', 'res-map',
-        'res-btn-text', 'res-btn-text-ar'].forEach(id => { $(id).value = ''; });
-    $('res-city').value = 'Damascus';
-    $('res-price').value = '$$';
-    $('res-vip').value = '3';
-    $('res-isopen').value = 'true';
-    $('upload-status').style.display = 'none';
-    $('mgr-username-preview').textContent = '';
-}
-
-function toggleVenueType() {
-    const fan = $('res-venue-type').value === 'fanzone';
-    $('cuisine-field').style.display = fan ? 'none' : '';
-    $('category-field').style.display = fan ? '' : 'none';
-}
-
-async function deleteRestaurant(id, name) {
-    if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
-    try { await deleteDoc(doc(db, 'restaurants', id)); loadRestaurants(); }
-    catch (e) { alert('Error: ' + e.message); }
-}
-
-function copyBookingLink(name) {
-    const link = `https://taweltysy.com/?restaurant=${encodeURIComponent(name)}`;
-    navigator.clipboard.writeText(link)
-        .then(() => showSuccess(`🔗 Link copied! Share it with ${name}. (Use ?venue= instead of ?restaurant= to open the profile.)`))
-        .catch(() => prompt('Copy this link:', link));
-}
-
-function showSuccess(text) {
-    const msg = $('msg');
-    msg.textContent = text;
-    msg.style.display = 'block';
-    setTimeout(() => { msg.style.display = 'none'; }, 4500);
-}
-
-// ── JOIN-US REQUESTS ──
-async function refreshRequestsBadge() {
-    try {
-        const snap = await getDocs(collection(db, 'signup_requests'));
-        const pending = snap.docs.filter(d => (d.data().status || 'pending') === 'pending').length;
-        $('requests-badge').innerHTML = pending > 0 ? `<span class="tab-count">${pending}</span>` : '';
-    } catch (e) { console.error(e); }
-}
-
+// ── JOIN US REQUESTS ──
+let requests = [];
 async function loadRequests() {
-    const box = $('requests-container');
-    box.innerHTML = '<p style="text-align:center; color:var(--text-hint); padding:20px 0; font-size:0.85rem;"><span class="loader"></span> Loading…</p>';
     try {
         const snap = await getDocs(collection(db, 'signup_requests'));
-        if (snap.empty) { box.innerHTML = '<p style="text-align:center; color:var(--text-hint); padding:20px 0;">No requests yet.</p>'; return; }
-        const requests = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
-        box.innerHTML = requests.map(r => {
-            const status = r.status || 'pending';
-            const badge = status === 'accepted' ? '<span class="badge badge-active">Accepted</span>'
-                : status === 'rejected' ? '<span class="badge badge-rejected">Rejected</span>'
-                    : '<span class="badge badge-pending">Pending</span>';
-            const contact = [
-                r.ownerName ? `👤 ${esc(r.ownerName)}` : '',
-                r.phone ? `📱 +${esc(r.phone)}` : '',
-                r.email ? `✉️ ${esc(r.email)}` : '',
-            ].filter(Boolean).join(' &nbsp;·&nbsp; ');
-            const actions = status === 'pending'
-                ? `<button type="button" class="btn-action btn-accept" data-action="acceptRequest" data-id="${esc(r.id)}">✓ Accept</button>
-                   <button type="button" class="btn-action btn-delete" data-action="rejectRequest" data-id="${esc(r.id)}">✕ Reject</button>`
-                : `<button type="button" class="btn-action btn-edit" data-action="acceptRequest" data-id="${esc(r.id)}">↻ Fill Form Again</button>`;
-            return `
-            <div class="res-item" style="flex-direction:column; align-items:stretch;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; width:100%;">
-                    <div class="res-info">
-                        <div class="res-name">${esc(r.name || r.nameAr || 'Unnamed')} ${r.nameAr ? `<span dir="rtl">(${esc(r.nameAr)})</span>` : ''} ${badge}</div>
-                        <div class="res-meta">${esc(r.type || 'Restaurant')}${r.cuisine ? ' · ' + esc(r.cuisine) : ''} &nbsp;·&nbsp; ${esc(r.city || '')}, ${esc(r.location || '')}</div>
-                    </div>
-                    <div style="flex-shrink:0;">${actions}</div>
-                </div>
-                ${contact ? `<div class="request-note">${contact}${r.message ? `<br>💬 ${esc(r.message)}` : ''}</div>` : ''}
-            </div>`;
-        }).join('');
-    } catch (e) {
-        console.error(e);
-        box.innerHTML = '<p style="text-align:center; color:var(--red); padding:20px 0; font-size:0.85rem;">Error loading requests.</p>';
-    }
+        requests = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        const isPending = (r) => (r.status || 'pending') === 'pending';
+        badge('requests', requests.filter(isPending).length);
+        $('requests-list').innerHTML = [...requests.filter(isPending), ...requests.filter(r => !isPending(r))].map(r => {
+            const phone = digitsOnly(r.phone), pending = isPending(r), id = esc(r.id);
+            const when = r.createdAt?.toDate ? formatDate(r.createdAt.toDate().toISOString(), 'en', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+            return `<article class="box">
+                <div class="ed-head"><h2>${esc(r.name || r.nameAr || 'No name')}${r.nameAr && r.nameAr !== r.name ? ` <span dir="rtl">${esc(r.nameAr)}</span>` : ''}</h2>${pending ? '<span class="tag gold">New</span>' : `<span class="tag ${r.status === 'accepted' ? 'ok' : ''}">${r.status === 'accepted' ? 'Accepted' : 'Rejected'}</span>`}</div>
+                <p>${esc([r.type || 'Restaurant', r.cuisine, r.location, r.city].filter(Boolean).join(', '))}<br>${esc([r.ownerName, phone ? '+' + phone : '', r.email, when].filter(Boolean).join(', '))}${r.message ? `<br>“${esc(r.message)}”` : ''}</p>
+                <div class="acts"><button type="button" class="btn ${pending ? 'btn-gold' : 'btn-quiet'}" data-action="acceptRequest" data-id="${id}">${pending ? 'Accept and set up' : 'Set up again'}</button>
+                ${phone ? `<a class="btn btn-quiet" href="https://wa.me/${phone}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+                ${pending ? `<button type="button" class="btn btn-quiet" data-action="rejectRequest" data-id="${id}">Reject</button>` : ''}</div></article>`;
+        }).join('') || '<div class="box"><p class="none">No requests yet.</p></div>';
+    } catch (e) { failed(e); }
 }
-
-async function acceptRequest(id) {
-    try {
-        const snap = await getDoc(doc(db, 'signup_requests', id));
-        if (!snap.exists()) return alert('Request not found.');
-        const r = snap.data();
-        cancelEdit();
-        $('res-name').value = r.name || '';
-        $('res-name-ar').value = r.nameAr || '';
-        $('res-city').value = r.city || 'Damascus';
-        $('res-location').value = r.location || '';
-        $('res-venue-type').value = 'restaurant';
-        toggleVenueType();
-        $('res-cuisine').value = r.cuisine || r.type || 'General';
-        if ((r.status || 'pending') === 'pending') {
-            await updateDoc(doc(db, 'signup_requests', id), { status: 'accepted', acceptedAt: serverTimestamp() });
-            loadRequests();
-            refreshRequestsBadge();
-        }
-        window.scrollTo(0, 0);
-        showSuccess('📋 Request loaded into the form below — finish the remaining details and submit.');
-    } catch (e) { alert('Error: ' + e.message); }
+function acceptRequest(id) {
+    const r = requests.find(x => x.id === id);
+    if (!r) return;
+    setView('venues');
+    newVenue({ name: r.name || '', nameAr: r.nameAr || '', city: r.city, location: r.location || '', cuisine: r.cuisine || r.type || '' }, r);
 }
-
 async function rejectRequest(id) {
     if (!confirm('Reject this request?')) return;
-    try {
-        await updateDoc(doc(db, 'signup_requests', id), { status: 'rejected', rejectedAt: serverTimestamp() });
-        loadRequests();
-        refreshRequestsBadge();
-    } catch (e) { alert('Error: ' + e.message); }
+    try { await updateDoc(doc(db, 'signup_requests', id), { status: 'rejected', rejectedAt: serverTimestamp() }); loadRequests(); } catch (e) { failed(e); }
 }
 
-// ── MANAGER ACCOUNTS ──
-const usernameOf = (raw) => raw.trim().toLowerCase().replace(/\s+/g, '_');
-
-// Creates the sign-in account on a second Firebase app, so the admin stays signed in.
-async function createManagerAccount(email, pass, restaurant, username) {
-    const secondary = initializeApp(firebaseConfig, 'Secondary-' + Date.now());
-    await createUserWithEmailAndPassword(getAuth(secondary), email, pass);
-    await signOut(getAuth(secondary));
-    await setDoc(doc(db, 'managers', email), { restaurant, username, createdAt: serverTimestamp() });
-}
-
-async function createExtraAccount() {
-    const restaurant = val('extra-res-name');
-    const username = usernameOf($('extra-username').value);
-    const pass = $('extra-pass').value;
-    if (!restaurant || !username || !pass) return alert('Please fill all fields.');
-    const btn = $('btn-extra-create');
-    btn.innerHTML = '<div class="loader"></div> Creating…';
-    btn.disabled = true;
-    try {
-        await createManagerAccount(`${username}@tawelty.com`, pass, restaurant, username);
-        const msg = $('extra-msg');
-        msg.textContent = `✅ Account created! Login: ${username}`;
-        msg.style.display = 'block';
-        $('extra-username').value = '';
-        $('extra-pass').value = '';
-        $('extra-username-preview').textContent = '';
-        setTimeout(() => { msg.style.display = 'none'; }, 4000);
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.innerHTML = '+ Create Account'; btn.disabled = false; }
-}
-
-async function openAccounts(name) {
-    accountsRestaurant = name;
-    $('accounts-modal-title').textContent = name;
-    $('accounts-modal-sub').textContent = 'Manager accounts for this restaurant';
-    $('modal-new-username').value = '';
-    $('modal-new-pass').value = '';
-    $('modal-username-preview').textContent = '';
-    $('modal-add-msg').style.display = 'none';
-    const modal = $('accounts-modal');
-    modal.classList.remove('hidden');
-    modal.style.display = 'flex';
-    await loadAccountsList();
-}
-
-function closeAccounts() {
-    const modal = $('accounts-modal');
-    modal.classList.add('hidden');
-    modal.style.display = 'none';
-}
-
-async function loadAccountsList() {
-    const list = $('accounts-list');
-    list.innerHTML = '<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:16px 0;">Loading…</div>';
-    try {
-        const snap = await getDocs(query(collection(db, 'managers'), where('restaurant', '==', accountsRestaurant)));
-        if (snap.empty) {
-            list.innerHTML = '<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:12px 0;">No accounts found.</div>';
-            return;
-        }
-        list.innerHTML = snap.docs.map(d => {
-            const username = d.data().username || d.id.replace('@tawelty.com', '');
-            return `
-            <div class="account-item">
-                <div>
-                    <div class="account-username">👤 ${esc(username)}</div>
-                    <div class="account-email">${esc(d.id)}</div>
-                </div>
-                <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button type="button" class="btn-reset-pass" data-action="resetPassword" data-email="${esc(d.id)}" data-username="${esc(username)}">🔑 Reset</button>
-                    <button type="button" class="btn-reset-pass" style="background:var(--red-pale); color:var(--red); border-color:rgba(192,57,43,0.2);" data-action="deleteAccount" data-email="${esc(d.id)}" data-username="${esc(username)}" aria-label="Delete account">🗑️</button>
-                </div>
-            </div>`;
-        }).join('');
-    } catch (e) {
-        console.error(e);
-        list.innerHTML = '<div style="color:var(--red); font-size:0.82rem; text-align:center; padding:12px 0;">Error loading accounts.</div>';
+// ── REPORTS ──
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function openReports() {
+    const keepV = $('rep-venue').value || 'ALL', keepM = $('rep-month').options.length ? $('rep-month').value : null;
+    $('rep-venue').innerHTML = '<option value="ALL">All venues</option>' + st.venues.map(v => `<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');
+    $('rep-venue').value = keepV;
+    if (!$('rep-venue').value) $('rep-venue').value = 'ALL';
+    const [y, m] = damascusDateStr().split('-').map(Number);
+    let html = '<option value="">All time</option>';
+    for (let i = 2; i >= -36; i--) {
+        const d = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7);
+        html += `<option value="${d}">${formatDate(d + '-01', 'en', { month: 'long', year: 'numeric' })}</option>`;
     }
+    $('rep-month').innerHTML = html;
+    $('rep-month').value = keepM ?? damascusDateStr().slice(0, 7);
+    generateReport();
 }
 
-async function addAccountFromModal() {
-    const username = usernameOf($('modal-new-username').value);
-    const pass = $('modal-new-pass').value;
-    if (!username || !pass) return alert('Please enter a username and password.');
-    if (!accountsRestaurant) return alert('No restaurant selected.');
-    const btn = $('btn-modal-add');
-    btn.innerHTML = '<div class="loader"></div> Creating…';
-    btn.disabled = true;
-    try {
-        await createManagerAccount(`${username}@tawelty.com`, pass, accountsRestaurant, username);
-        const msg = $('modal-add-msg');
-        msg.textContent = `✅ Account created! Username: ${username}`;
-        msg.style.display = 'block';
-        $('modal-new-username').value = '';
-        $('modal-new-pass').value = '';
-        $('modal-username-preview').textContent = '';
-        setTimeout(() => { msg.style.display = 'none'; }, 4000);
-        await loadAccountsList();
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.innerHTML = '+ Add Account'; btn.disabled = false; }
-}
-
-async function deleteAccount(email, username) {
-    if (!confirm(`Delete account "${username}"?\n\nThis removes their access to the staff portal immediately.`)) return;
-    try {
-        await deleteDoc(doc(db, 'managers', email));
-        await loadAccountsList();
-    } catch (e) { alert('Error deleting account: ' + e.message); }
-}
-
-// The browser can't change another person's password. If the sign-in account
-// still exists, it has to be deleted in the Firebase console first; the staff
-// access record is only replaced once the new password works.
-async function resetPassword(email, username) {
-    const pass = prompt(`Set new password for "${username}":\n(Minimum 6 characters)`);
-    if (pass === null) return;
-    if (pass.trim().length < 6) return alert('Password must be at least 6 characters.');
-    try {
-        await createManagerAccount(email, pass, accountsRestaurant, username);
-        alert(`✅ Password set for "${username}". They can now log in with the new password.`);
-        await loadAccountsList();
-    } catch (e) {
-        if (e.code === 'auth/email-already-in-use') {
-            alert(`This account still exists, so its password can't be changed from here.\n\nIn the Firebase console, open Authentication → Users, delete ${email}, then press Reset again. Their staff access stays in place meanwhile.`);
-        } else {
-            alert('Error: ' + e.message);
-        }
-    }
-}
-
-// ── ANALYTICS ──
-function initMonthPicker() {
-    const year = new Date().getFullYear();
-    let html = '';
-    for (let y = year + 1; y >= year - 3; y--) html += `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`;
-    $('picker-year').innerHTML = html;
-    filterYear = year;
-    $('analytics-month-hidden').value = '';
-    renderMonthGrid();
-}
-
-function renderMonthGrid() {
-    const selected = $('analytics-month-hidden').value;
-    $('month-grid').innerHTML = MONTHS.map((m, i) => {
-        const v = `${filterYear}-${String(i + 1).padStart(2, '0')}`;
-        return `<button type="button" class="month-btn ${selected === v ? 'active' : ''}" data-action="selectMonth" data-month="${v}">${m}</button>`;
-    }).join('');
-    $('btn-all-time').classList.toggle('active', selected === '');
-}
-
-function switchAdminView(view) {
-    ['venues', 'requests', 'analytics'].forEach(k => {
-        $(`view-${k}`).classList.toggle('hidden', k !== view);
-        $(`tab-${k}`).classList.toggle('active', k === view);
-    });
-    if (view === 'requests') loadRequests();
-    else if (view === 'analytics') { populateAnalyticsDropdown(); initMonthPicker(); }
-}
-
-async function populateAnalyticsDropdown() {
-    const select = $('analytics-res-select');
-    select.innerHTML = '<option value="">Loading…</option>';
-    try {
-        const snap = await getDocs(collection(db, 'restaurants'));
-        select.innerHTML = '<option value="ALL">All Restaurants Overview</option>' +
-            snap.docs.map(d => `<option value="${esc(d.data().name)}">${esc(d.data().name)}</option>`).join('');
-        generateReport();
-    } catch (e) { console.error(e); }
-}
-
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
+let reportRun = 0;
 async function generateReport() {
-    const name = $('analytics-res-select').value;
-    const month = $('analytics-month-hidden').value;
-    if (!name) return;
-    const q = name === 'ALL' ? collection(db, 'reservations') : query(collection(db, 'reservations'), where('restaurant', '==', name));
+    const name = $('rep-venue').value, month = $('rep-month').value, run = ++reportRun;
     try {
-        const snapshot = await getDocs(q);
-        let total = 0, seated = 0, guests = 0, upcoming = 0, noShows = 0, cancels = 0, reviewsHtml = '';
-        const byDay = {};
-        reportRows = [];
-        snapshot.forEach(d => {
-            const r = d.data();
-            if (month && r.date && r.date.substring(0, 7) !== month) return;
-            reportRows.push(r);
-            total++;
-            const dayName = r.date ? DAYS[new Date(r.date + 'T12:00:00Z').getUTCDay()] : null;
-            if (r.archived === true || r.status === 'Declined') cancels++;
-            else if (r.status === 'No-Show') noShows++;
-            else if (r.status === 'Seated' || r.status === 'Finished') {
-                seated++; guests += parseInt(r.persons || 0, 10);
-                if (dayName) byDay[dayName] = (byDay[dayName] || 0) + 1;
-            } else if (r.status === 'Accepted') {
-                upcoming++;
-                if (dayName) byDay[dayName] = (byDay[dayName] || 0) + 1;
-            }
-            if (r.isReviewed) {
-                const stars = '⭐'.repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)));
-                const title = name === 'ALL'
-                    ? `${esc(r.restaurant)} <span style="font-weight:400; color:var(--text-hint);">(${esc(r.name)})</span>`
-                    : esc(r.name);
-                reviewsHtml += `<div class="review-card"><div class="review-header"><span class="review-name">${title}</span><span style="font-size:0.7rem; color:var(--text-hint);">${esc(r.date)}</span></div><div class="review-stars">${stars}</div><p class="review-text">${r.reviewText ? `"${esc(r.reviewText)}"` : 'No comment.'}</p></div>`;
-            }
+        const all = collection(db, 'reservations');
+        const snap = await getDocs(name === 'ALL' ? all : query(all, where('restaurant', '==', name)));
+        if (run !== reportRun) return;
+        const rows = snap.docs.map(d => d.data()).filter(r => !month || String(r.date || '').startsWith(month)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        st.reportRows = rows;
+        const n = { seated: 0, guests: 0, accepted: 0, noShow: 0, cancelled: 0, waiting: 0 };
+        const byDay = new Array(7).fill(0);
+        rows.forEach(r => {
+            if (r.archived === true || r.status === 'Declined') { n.cancelled++; return; }
+            if (r.status === 'No-Show') { n.noShow++; return; }
+            if (r.status === 'Pending') { n.waiting++; return; }
+            if (r.status === 'Seated' || r.status === 'Finished') { n.seated++; n.guests += parseInt(r.persons, 10) || 0; } else if (r.status === 'Accepted') n.accepted++; else return;
+            if (r.date) byDay[new Date(r.date + 'T12:00:00Z').getUTCDay()]++;
         });
-        $('stat-total').textContent = total;
-        $('stat-seated').textContent = seated;
-        $('stat-guests').textContent = `${guests} Guests`;
-        $('stat-upcoming').textContent = upcoming;
-        $('stat-noshow').textContent = noShows;
-        $('stat-cancel').textContent = cancels;
-        $('reviews-container').innerHTML = reviewsHtml || '<p style="text-align:center; color:var(--text-hint); font-size:0.82rem; padding:20px 0;">No reviews for this period.</p>';
-        drawChart(byDay);
-    } catch (e) { console.error(e); }
-}
-
-function drawChart(byDay) {
-    if (typeof Chart === 'undefined') return;
-    const order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    if (peakChart) peakChart.destroy();
-    peakChart = new Chart($('peakChart').getContext('2d'), {
-        type: 'bar',
-        data: { labels: order, datasets: [{ label: 'Reservations', data: order.map(d => byDay[d] || 0), backgroundColor: '#C9A84C', borderRadius: 6 }] },
-        options: {
-            responsive: true,
-            scales: {
-                y: { beginAtZero: true, grid: { color: '#eee' }, ticks: { color: '#999', stepSize: 1 } },
-                x: { grid: { display: false }, ticks: { color: '#999' } },
-            },
-            plugins: { legend: { display: false } },
-        },
-    });
+        $('rep-kpis').innerHTML = [
+            [rows.length, 'Bookings', 'all requests'], [n.seated, 'Seated', plural(n.guests, 'guest')], [n.accepted, 'Confirmed', 'not marked as seated'],
+            [n.waiting, 'Unanswered', ''], [n.noShow, 'No-shows', ''], [n.cancelled, 'Cancelled', 'or declined'],
+        ].map(([v, l, sub]) => `<div class="kpi"><b>${v}</b>${l}${sub ? `<span>${sub}</span>` : ''}</div>`).join('');
+        const top = Math.max(1, ...byDay);
+        // The week starts on Saturday in Syria.
+        $('rep-bars').innerHTML = [6, 0, 1, 2, 3, 4, 5].map(d => `<div class="bar"><div><b>${byDay[d]}</b><i style="height:${Math.round((byDay[d] / top) * 78)}%"></i></div>${DAYS[d]}</div>`).join('');
+        $('rep-reviews').innerHTML = rows.filter(r => r.isReviewed).map(r => {
+            const stars = Math.max(0, Math.min(5, Number(r.rating) || 0));
+            return `<div class="row"><div><b>${esc(r.name)}${name === 'ALL' ? `, ${esc(r.restaurant)}` : ''}</b><span class="stars" role="img" aria-label="${stars} out of 5">${'★'.repeat(stars)}</span>${r.reviewText ? `<br><span>${esc(r.reviewText)}</span>` : ''}</div><span style="white-space:nowrap;">${esc(formatDate(r.date, 'en', { day: 'numeric', month: 'short' }))}</span></div>`;
+        }).join('') || '<p class="none">No reviews in this period.</p>';
+    } catch (e) { failed(e); }
 }
 
 function exportToCSV() {
-    if (!reportRows.length) return alert('No data to export.');
+    if (!st.reportRows.length) return notify('There is nothing to download for this period.');
     // Cells that start with = + - @ would run as formulas in Excel: prefix them.
     const cell = (v) => {
         let s = String(v ?? '');
@@ -678,7 +601,7 @@ function exportToCSV() {
         return `"${s.replace(/"/g, '""')}"`;
     };
     const headers = ['Restaurant', 'Customer Name', 'Phone', 'Date', 'Time', 'Guests', 'Status', 'Duration', 'Rating', 'Comment', 'Note'];
-    const rows = reportRows.map(r => [
+    const rows = st.reportRows.map(r => [
         cell(r.restaurant), cell(r.name || 'Walk-in'),
         r.phone && /^\d+$/.test(r.phone) ? `="${r.phone}"` : cell(r.phone || 'N/A'),
         cell(r.date || 'N/A'), cell(r.time || 'N/A'), cell(r.persons || '0'),
@@ -687,8 +610,8 @@ function exportToCSV() {
     ].join(','));
     const blob = new Blob(['\uFEFF' + [headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
-    const name = $('analytics-res-select').value;
-    const month = $('analytics-month-hidden').value || 'All_Time';
+    const name = $('rep-venue').value;
+    const month = $('rep-month').value || 'All_Time';
     link.href = URL.createObjectURL(blob);
     link.download = `Tawelty_${name === 'ALL' ? 'All' : name.replace(/\s+/g, '_')}_${month}.csv`;
     document.body.appendChild(link);
@@ -696,93 +619,64 @@ function exportToCSV() {
     link.remove();
 }
 
-// ── AVAILABILITY & REVIEWS (one-time preparation, safe to repeat) ──
+// ── SETTINGS: AVAILABILITY AND REVIEWS (safe to repeat) ──
 async function prepareAll() {
-    const btn = $('btn-prepare');
     const msg = $('prep-msg');
-    btn.disabled = true;
-    btn.textContent = '⏳ Working…';
     msg.textContent = '';
     try {
-        const read = async () => (await getDocs(collection(db, 'reservations'))).docs.map(d => ({ id: d.id, data: d.data() }));
-        let changed = await syncBookings(await read());
-        // A second pass publishes reviews for bookings that only just got their code.
-        changed += await syncBookings(await read());
-        const bookings = await read();
-        const restaurants = [...new Set(bookings.map(b => b.data.restaurant).filter(Boolean))];
-        let removed = 0;
-        for (const r of restaurants) removed += await clearOrphanSlots(r, bookings.filter(b => b.data.restaurant === r), 30);
-        msg.textContent = `✅ Done: ${changed} update(s) written, ${removed} empty hold(s) removed.`;
-    } catch (e) {
-        console.error(e);
-        msg.textContent = '❌ ' + e.message;
-    } finally {
-        btn.disabled = false;
-        btn.textContent = '🔄 Prepare availability and reviews';
-    }
+        await busy('btn-prepare', 'Working…', async () => {
+            const read = async () => (await getDocs(collection(db, 'reservations'))).docs.map(d => ({ id: d.id, data: d.data() }));
+            let changed = await syncBookings(await read());
+            // A second pass publishes reviews for bookings that only just got their code.
+            changed += await syncBookings(await read());
+            const bookings = await read();
+            let removed = 0;
+            for (const r of new Set(bookings.map(b => b.data.restaurant).filter(Boolean))) removed += await clearOrphanSlots(r, bookings.filter(b => b.data.restaurant === r), 30);
+            msg.textContent = `Done: ${plural(changed, 'update')} written, ${plural(removed, 'empty hold')} removed.`;
+        });
+    } catch (e) { console.error(e); msg.textContent = 'It didn’t finish: ' + e.message; }
 }
 
-// ── DANGER ZONE ──
 async function clearAllData() {
-    if (prompt('⚠️ WARNING: This will permanently delete ALL reservations, their availability slots and published reviews.\n\nType RESET in all caps to confirm:') !== 'RESET') return;
-    const btn = $('btn-reset-data');
-    btn.innerHTML = '<div class="loader"></div> Erasing…';
+    if (prompt('This permanently deletes ALL bookings, for every venue, with their availability and published reviews.\n\nType RESET to confirm:') !== 'RESET') return;
     try {
-        for (const name of ['reservations', 'slots', 'reviewKeys', 'reviews']) {
-            const snap = await getDocs(collection(db, name));
-            for (let i = 0; i < snap.docs.length; i += 400) {
-                const b = writeBatch(db);
-                snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
-                await b.commit();
+        await busy('btn-erase', 'Erasing…', async () => {
+            for (const name of ['reservations', 'slots', 'reviewKeys', 'reviews']) {
+                const snap = await getDocs(collection(db, name));
+                for (let i = 0; i < snap.docs.length; i += 400) {
+                    const b = writeBatch(db);
+                    snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+                    await b.commit();
+                }
             }
-        }
-        showSuccess('🧨 All test bookings erased.');
-    } catch (e) { alert('Error: ' + e.message); }
-    finally { btn.textContent = '🧨 Erase All Test Bookings'; }
+        });
+        notify('All bookings were erased.');
+    } catch (e) { failed(e); }
 }
 
 // ── WIRING ──
 bindActions({
-    login, logout,
+    logout,
+    setView: (el) => setView(el.dataset.view),
+    newVenue: () => newVenue(),
+    editVenue: (el) => { if (el.dataset.id !== st.editing) editVenue(el.dataset.id); },
+    closeEditor, toggleLive, saveVenue, deleteVenue, addLogin, copyLink,
+    edTab: (el) => setTab(el.dataset.tab),
+    resetPassword, deleteLogin,
     pickFile: (el) => $(el.dataset.target).click(),
-    handleSubmit: () => (editingId ? updateRestaurant() : createRestaurant()),
-    cancelEdit,
-    toggleExtraAccount: () => { const s = $('extra-account-section'); s.style.display = s.style.display === 'none' ? 'block' : 'none'; },
-    createExtraAccount,
-    saveHomepageSettings,
-    switchAdminView: (el) => switchAdminView(el.dataset.view),
-    exportToCSV,
-    selectAllTime: () => { $('analytics-month-hidden').value = ''; renderMonthGrid(); generateReport(); },
-    selectMonth: (el) => { $('analytics-month-hidden').value = el.dataset.month; renderMonthGrid(); generateReport(); },
-    clearAllData,
-    prepareAll,
-    openAccounts: (el) => openAccounts(el.dataset.name),
-    closeAccountsPanel: closeAccounts,
-    addAccountFromModal,
-    resetPassword: (el) => resetPassword(el.dataset.email, el.dataset.username),
-    deleteAccount: (el) => deleteAccount(el.dataset.email, el.dataset.username),
-    copyBookingLink: (el) => copyBookingLink(el.dataset.name),
-    startEdit: (el) => startEdit(el.dataset.id),
-    deleteRestaurant: (el) => deleteRestaurant(el.dataset.id, el.dataset.name),
+    saveHero, prepareAll, clearAllData, exportToCSV,
     acceptRequest: (el) => acceptRequest(el.dataset.id),
     rejectRequest: (el) => rejectRequest(el.dataset.id),
 });
 
-$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
-$('image-file-input').addEventListener('change', (e) => handleImageUpload(e.target.files[0]));
-$('hero-file-input').addEventListener('change', (e) => handleHeroImage(e.target.files[0]));
-$('res-venue-type').addEventListener('change', toggleVenueType);
-$('analytics-res-select').addEventListener('change', generateReport);
-$('picker-year').addEventListener('change', () => { filterYear = parseInt($('picker-year').value, 10); renderMonthGrid(); });
-$('mgr-username').addEventListener('input', () => {
-    const v = usernameOf($('mgr-username').value);
-    $('mgr-username-preview').textContent = v ? `Login will be: ${v}@tawelty.com` : '';
-});
-$('extra-username').addEventListener('input', () => {
-    const v = usernameOf($('extra-username').value);
-    $('extra-username-preview').textContent = v ? `Login: ${v}@tawelty.com` : '';
-});
-$('modal-new-username').addEventListener('input', () => {
-    const v = usernameOf($('modal-new-username').value);
-    $('modal-username-preview').textContent = v ? `Login: ${v}@tawelty.com` : '';
-});
+$('login-section').addEventListener('submit', login);
+$('v-search').addEventListener('input', renderVenues);
+$('ed-box').addEventListener('input', (e) => { e.target.classList.remove('bad'); if (!e.target.closest('#ed-logins')) st.dirty = true; });
+$('res-venue-type').addEventListener('change', toggleKind);
+$('res-image').addEventListener('change', showCover);
+$('image-file').addEventListener('change', (e) => uploadCard(e.target));
+$('hero-file').addEventListener('change', (e) => chooseHero(e.target));
+$('rep-venue').addEventListener('change', generateReport);
+$('rep-month').addEventListener('change', generateReport);
+window.addEventListener('beforeunload', (e) => { if (st.dirty) e.preventDefault(); });
+fillHours();
