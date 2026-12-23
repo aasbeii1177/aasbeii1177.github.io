@@ -39,6 +39,7 @@
                 <button type="button" class="nav-tab" data-nav="waitlist" data-action="setView" data-view="waitlist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><span>الانتظار</span><span class="dot" id="dot-waitlist" hidden></span></button>
                 <button type="button" class="nav-tab" data-nav="venue" data-action="setView" data-view="venue"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V11a8 8 0 0 1 16 0v10zM10 21v-6h4v6"/></svg><span>المطعم</span><span class="dot" id="dot-venue" hidden></span></button>
             </nav>
+            <button type="button" class="side-out" data-action="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg><span>تسجيل الخروج</span></button>
         </div>
         <div>
             <header class="top">
@@ -46,6 +47,7 @@
                     <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
                     <div><h1 id="manager-title"></h1><div class="clock" id="clock"></div></div>
                     <button type="button" class="pause" id="btn-pause" data-action="togglePause">إيقاف</button>
+                    <button type="button" class="top-out" data-action="logout" aria-label="تسجيل الخروج" title="تسجيل الخروج"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg></button>
                 </div>
                 <div class="seats"><p><span id="live-seats"></span><span id="live-tables"></span></p><div class="meter"><i id="meter"></i></div></div>
                 <div class="paused-note" id="paused-note" hidden>الحجز الإلكتروني متوقف لليوم.</div>
@@ -89,13 +91,18 @@
                 <!-- VENUE -->
                 <section id="view-venue" class="single" hidden>
                     <div class="chips" id="venue-tabs">
-                        <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">أوقات محجوبة</button>
+                        <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">أوقات الحجز</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="page">صفحة المطعم</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="events" id="tab-events" hidden>الفعاليات</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="account">الحساب</button>
                     </div>
 
                     <div id="venue-blocks">
+                        <div class="card-box">
+                            <h2>آخر حجز إلكتروني</h2><p>آخر وقت يستطيع الزبون حجزه إلكترونياً. يمكنك إضافة حجوزات بعده بنفسك. <span id="hours-now"></span></p>
+                            <div class="field"><label for="last-before">آخر حجز إلكتروني</label><select id="last-before" class="input"></select></div>
+                            <button type="button" class="btn btn-dark" data-action="saveLast">حفظ</button>
+                        </div>
                         <div class="card-box">
                             <h2>حجب الحجز الإلكتروني</h2><p>لا يستطيع الزبائن الحجز إلكترونياً في الأيام أو الأوقات المحجوبة. حجوزاتك الحالية تبقى كما هي.</p>
                             <div class="field"><label for="block-date">التاريخ</label><input type="date" id="block-date" class="input"></div>

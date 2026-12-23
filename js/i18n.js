@@ -57,7 +57,7 @@ export const STRINGS = {
         enterOwner: "Please enter the owner's name.",
         requestFailed: 'Sorry, your request could not be sent. Please try again.',
         // Finder, one-screen booking and restaurant page
-        tonight: 'Tonight', today: 'Today', tomorrow: 'Tomorrow', openHours: 'Open {from} to {to}', events: 'Events', all: 'All', more: 'More', otherTimes: 'See other times', nothingFree: 'No tables left to book online that day.', allTimes: 'Show all times', map: 'Map', call: 'Call', copy: 'Copy', waitlist: 'Waitlist', whichEvent: 'Which event?', whatTime: 'What time?', moreGuests: 'More than 6 guests', until: 'Until {time}', sendBooking: 'Send booking request', justTaken: 'Sorry, that time was just taken. Please choose another.',
+        tonight: 'Tonight', today: 'Today', tomorrow: 'Tomorrow', openHours: 'Open {from} to {to}', events: 'Events', all: 'All', more: 'More', otherTimes: 'See other times', nothingFree: 'No tables left to book online that day.', allTimes: 'Show all times', map: 'Map', call: 'Call', copy: 'Copy', waitlist: 'Waitlist', whichEvent: 'Which event?', whatTime: 'What time?', moreGuests: 'More than 6 guests', afterMidnight: 'Times after midnight are early {day}.', until: 'Until {time}', sendBooking: 'Send booking request', justTaken: 'Sorry, that time was just taken. Please choose another.',
     },
     ar: {
         siteName: 'طاولتي',
@@ -110,6 +110,6 @@ export const STRINGS = {
         enterOwner: 'الرجاء إدخال اسم المالك.',
         requestFailed: 'عذراً، تعذر إرسال الطلب. حاول مرة أخرى.',
         // Finder, one-screen booking and restaurant page
-        tonight: 'الليلة', today: 'اليوم', tomorrow: 'غداً', openHours: 'مفتوح من {from} إلى {to}', events: 'فعاليات', all: 'الكل', more: 'المزيد', otherTimes: 'عرض أوقات أخرى', nothingFree: 'لا توجد طاولات متاحة للحجز الإلكتروني في هذا اليوم.', allTimes: 'عرض كل الأوقات', map: 'الخريطة', call: 'اتصال', copy: 'نسخ', waitlist: 'انتظار', whichEvent: 'أي فعالية؟', whatTime: 'أي ساعة؟', moreGuests: 'أكثر من 6 ضيوف', until: 'حتى {time}', twoHours: 'ساعتان', sendBooking: 'أرسل طلب الحجز', justTaken: 'عذراً، حُجز هذا الوقت للتو. اختر وقتاً آخر.',
+        tonight: 'الليلة', today: 'اليوم', tomorrow: 'غداً', openHours: 'مفتوح من {from} إلى {to}', events: 'فعاليات', all: 'الكل', more: 'المزيد', otherTimes: 'عرض أوقات أخرى', nothingFree: 'لا توجد طاولات متاحة للحجز الإلكتروني في هذا اليوم.', allTimes: 'عرض كل الأوقات', map: 'الخريطة', call: 'اتصال', copy: 'نسخ', waitlist: 'انتظار', whichEvent: 'أي فعالية؟', whatTime: 'أي ساعة؟', moreGuests: 'أكثر من 6 ضيوف', afterMidnight: 'الأوقات بعد منتصف الليل هي فجر {day}.', until: 'حتى {time}', twoHours: 'ساعتان', sendBooking: 'أرسل طلب الحجز', justTaken: 'عذراً، حُجز هذا الوقت للتو. اختر وقتاً آخر.',
     },
 };

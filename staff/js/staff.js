@@ -6,10 +6,10 @@ import {
     collection, doc, getDoc, updateDoc, addDoc, query, where, onSnapshot, getDocs, deleteDoc, serverTimestamp
 } from '../../js/fb-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from '../../js/fb-storage.js';
-import { damascusNow, damascusDateStr, damascusMinutes, addDays } from '../../js/time.js';
+import { damascusNow, damascusDateStr, addDays } from '../../js/time.js';
 import { esc, bgUrl, waLink, digitsOnly, formatDate, formatTime12, bindActions, $ } from '../../js/utils.js';
 import { syncBookings, clearOrphanSlots } from '../../js/sync.js';
-import { venueSettings, indexToTime, timeToIndex } from '../../js/booking-core.js';
+import { venueSettings, indexToTime, timeToIndex, realSlot, nightOf, currentNight, nightNote } from '../../js/booking-core.js';
 import { STAFF_STRINGS } from './i18n.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
@@ -26,7 +26,8 @@ const st = {
     resId: null,          // restaurants/{id}
     res: null,            // restaurant document
     set: null,            // opening hours, seats and tables, with defaults
-    bookings: [],         // [{ id, ...data }] from the live listener
+    raw: [],              // [{ id, ...data }] from the live listener, exactly as saved
+    bookings: [],         // the same, with date and time put under the night they belong to
     waitlist: [],
     view: 'tonight', tab: '', calMode: 'upcoming', calDay: '', venueTab: 'blocks',
     open: new Set(),      // bookings whose "More" buttons are showing
@@ -36,6 +37,14 @@ const st = {
     gallery: [], menuImages: [],
     lastSweep: 0,
 };
+
+// ── TONIGHT ──
+// A place open until 2 AM is still working "today" at 1 AM. In this file, date and
+// time always mean the night and its clock ("25:00" = 1 AM). They are turned back
+// into the true calendar date with realSlot() when something is saved.
+const tonight = () => currentNight(st.set || venueSettings({}), 1).date;
+const nowMinutes = () => currentNight(st.set || venueSettings({}), 1).minutes;
+const underNight = (x) => (x.date && x.time ? { ...x, ...nightOf(x.date, x.time, st.set) } : x);
 
 // ── WORDS ──
 function guestsText(n, lang = LANG) {
@@ -47,7 +56,7 @@ function guestsText(n, lang = LANG) {
 }
 const timeText = (time) => formatTime12(time, LANG);
 function dayText(date, opts = { weekday: 'long', day: 'numeric', month: 'long' }) {
-    const today = damascusDateStr();
+    const today = tonight();
     if (date === today) return t('today');
     if (date === addDays(today, 1)) return t('tomorrow');
     return formatDate(date, LANG, opts);
@@ -146,6 +155,8 @@ function showLogin(msg = '') {
     if (msg) { $('login-msg').textContent = msg; $('login-msg').hidden = false; }
 }
 function logout() {
+    // Signed out, this device gets no alerts, so a slip of the finger is worth a question.
+    if (!confirm(t('confirmOut'))) return;
     st.unsubscribe.forEach(f => f());
     signOut(auth).then(() => window.location.reload());
 }
@@ -189,7 +200,8 @@ async function loadResDoc() {
 function listen() {
     let first = true;
     st.unsubscribe.push(onSnapshot(query(collection(db, 'reservations'), where('restaurant', '==', st.restaurant)), (snapshot) => {
-        st.bookings = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        st.raw = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        st.bookings = st.raw.map(underNight);
         if (first) st.tab = group('new').length ? 'new' : 'arriving';
         renderAll();
         if (!first) {
@@ -206,7 +218,7 @@ function listen() {
     }, (e) => { console.error(e); notify(t('offline')); }));
 
     st.unsubscribe.push(onSnapshot(query(collection(db, 'waitlist'), where('restaurant', '==', st.restaurant)), (snap) => {
-        st.waitlist = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.date >= damascusDateStr()).sort(byWhen);
+        st.waitlist = snap.docs.map(d => underNight({ id: d.id, ...d.data() })).filter(w => w.date >= tonight()).sort(byWhen);
         renderWaitlist();
         badge('waitlist', st.waitlist.length);
     }, (e) => console.error(e)));
@@ -218,7 +230,7 @@ async function runSync() {
     if (syncing) { syncAgain = true; return; }
     syncing = true;
     try {
-        const bookings = st.bookings.map(({ id, ...data }) => ({ id, data }));
+        const bookings = st.raw.map(({ id, ...data }) => ({ id, data }));
         await syncBookings(bookings);
         // Every 30 minutes, clear holds left by half-finished online bookings.
         if (Date.now() - st.lastSweep > 30 * 60 * 1000) {
@@ -238,7 +250,7 @@ function historyFor(b) {
     const out = { cancels: 0, noShows: 0, visits: 0 };
     const phone = normalPhone(b.phone);
     if (!phone) return out;
-    const today = damascusDateStr(), cutoff = addDays(today, -90);
+    const today = tonight(), cutoff = addDays(today, -90);
     st.bookings.forEach(x => {
         if (x.id === b.id || normalPhone(x.phone) !== phone) return;
         if (!x.archived && (['Seated', 'Finished'].includes(x.status) || (x.status === 'Accepted' && x.date < today))) out.visits++;
@@ -269,7 +281,7 @@ function tick() {
     $('clock').textContent = `${formatDate(damascusDateStr(), LANG, LANG === 'ar' ? { day: 'numeric', month: 'long' } : undefined)}${sep}${timeText(`${damascusNow().getUTCHours()}:${damascusNow().getUTCMinutes()}`)}`;
     if (!st.set) return;
     let guests = 0, tables = 0;
-    const today = damascusDateStr(), now = damascusMinutes();
+    const today = tonight(), now = nowMinutes();
     st.bookings.forEach(b => {
         if (b.archived) return;
         const persons = parseInt(b.persons, 10) || 0;
@@ -285,7 +297,7 @@ function tick() {
 }
 
 function showPaused() {
-    const on = !!(st.res && (st.res.closedDates || []).includes(damascusDateStr()));
+    const on = !!(st.res && (st.res.closedDates || []).includes(tonight()));
     $('btn-pause').textContent = t(on ? 'reopen' : 'pause');
     $('paused-note').hidden = !on;
 }
@@ -295,7 +307,7 @@ async function togglePause() {
     const btn = $('btn-pause');
     btn.disabled = true;
     try {
-        const today = damascusDateStr();
+        const today = tonight();
         let closedDates = (await getDoc(doc(db, 'restaurants', st.resId))).data().closedDates || [];
         const on = closedDates.includes(today);
         if (!on && !confirm(t('confirmPause'))) return;
@@ -310,7 +322,7 @@ async function togglePause() {
 
 // ── TODAY ──
 function group(k) {
-    const today = damascusDateStr();
+    const today = tonight();
     const test = {
         new: (b) => b.status === 'Pending' && b.date >= today,
         arriving: (b) => b.status === 'Accepted' && b.date === today,
@@ -350,17 +362,17 @@ const STATUS = {
 };
 
 function card(b, { showStatus = false } = {}) {
-    const today = damascusDateStr();
+    const today = tonight();
     const id = esc(b.id);
     const off = b.archived || b.status === 'Declined';
-    const start = toMinutes(b.time), now = damascusMinutes();
+    const start = toMinutes(b.time), now = nowMinutes();
 
     let when = '';
     if (!showStatus && b.status === 'Pending') when = dayText(b.date, { weekday: 'short', day: 'numeric', month: 'short' });
     else if (b.status === 'Accepted' && b.date === today && !off) {
         if (now >= start + 5) when = t('late', { n: now - start });
         else if (start - now <= 60) when = t('inMin', { n: Math.max(0, start - now) });
-    } else if (b.status === 'Seated') when = t('until', { time: timeText(indexToTime(Math.min(48, timeToIndex(b.time) + Math.round((Number(b.duration) || 3) * 2)))) });
+    } else if (b.status === 'Seated') when = t('until', { time: timeText(indexToTime(timeToIndex(b.time) + Math.round((Number(b.duration) || 3) * 2))) });
 
     const h = off ? { visits: 0, noShows: 0, cancels: 0 } : historyFor(b);
     const tags = [];
@@ -420,7 +432,7 @@ function card(b, { showStatus = false } = {}) {
 
 // ── CALENDAR ──
 function renderCalendar() {
-    const today = damascusDateStr();
+    const today = tonight();
     const q = $('booking-search').value.trim().toLowerCase();
     const live = st.bookings.filter(b => !b.archived && b.status !== 'Declined');
     document.querySelectorAll('#cal-modes .chip').forEach(c => c.classList.toggle('active', !q && c.dataset.mode === st.calMode));
@@ -474,8 +486,8 @@ function bookingLink(b) {
 // The facts every WhatsApp message needs, in both languages.
 const facts = (b) => ({
     ar: st.restaurantAr || st.restaurant, link: bookingLink(b),
-    en1: `${formatDate(b.date, 'en', { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime12(b.time, 'en')}`,
-    ar1: `${formatDate(b.date, 'ar', { weekday: 'long', day: 'numeric', month: 'long' })} الساعة ${formatTime12(b.time, 'ar')}`,
+    en1: `${formatDate(b.date, 'en', { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime12(b.time, 'en')}${nightNote(b.date, b.time, 'en')}`,
+    ar1: `${formatDate(b.date, 'ar', { weekday: 'long', day: 'numeric', month: 'long' })} الساعة ${formatTime12(b.time, 'ar')}${nightNote(b.date, b.time, 'ar')}`,
     gEn: guestsText(b.persons, 'en'), gAr: guestsText(b.persons, 'ar'),
 });
 const acceptedMsg = (b) => { const f = facts(b); return `Hello ${b.name}, your booking at ${st.restaurant} is CONFIRMED ✅\n${f.en1}, ${f.gEn}.\nSee or cancel it: ${f.link}\n\nمرحباً ${b.name}، تم تأكيد حجزك في ${f.ar} ✅\n${f.ar1}، ${f.gAr}.\nلعرض الحجز أو إلغائه: ${f.link}`; };
@@ -535,8 +547,8 @@ async function openSheet(id) {
     $('m-phone').value = b && hasPhone(b) ? b.phone : '';
     $('m-guests').value = b ? b.persons || 2 : 2;
     $('m-duration').value = b ? b.duration || 3 : (st.set ? st.set.duration : 3);
-    $('m-date').min = b && b.date < damascusDateStr() ? b.date : damascusDateStr();
-    $('m-date').value = b ? b.date : (st.view === 'calendar' && st.calDay) || damascusDateStr();
+    $('m-date').min = b && b.date < tonight() ? b.date : tonight();
+    $('m-date').value = b ? b.date : (st.view === 'calendar' && st.calDay) || tonight();
     fillTimes(b ? b.time : '');
     lastFocus = document.activeElement;
     $('booking-modal').style.display = 'block';
@@ -546,7 +558,7 @@ async function openSheet(id) {
     if (fan) {
         $('m-match').innerHTML = `<option value="">${esc(t('loading'))}</option>`;
         try { await loadEvents(); } catch (e) { failed(e); }
-        const today = damascusDateStr();
+        const today = tonight();
         $('m-match').innerHTML = `<option value="">${esc(t('chooseEvent'))}</option>` + events.filter(m => m.date >= today || (b && b.matchId === m.id))
             .map(m => `<option value="${esc(m.id)}">${esc(`${eventTitle(m)}${sep}${dayText(m.date, { day: 'numeric', month: 'short' })}${sep}${timeText(m.time)}`)}</option>`).join('');
         if (b && b.matchId) $('m-match').value = b.matchId;
@@ -558,26 +570,29 @@ function closeSheet() {
     if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
 }
 
+// Staff can book any time from opening to closing.
+const lastIndex = (s) => Math.min(Math.round(s.close * 2), Math.round(s.open * 2) + 47);
+const timeOption = (x) => timeText(x) + (timeToIndex(x) >= 48 ? ` (${t('afterMidnight')})` : '');
 function fillTimes(selected = '') {
     const s = st.set || venueSettings({});
     const times = [];
-    for (let i = Math.round(s.open * 2); i < Math.min(48, Math.round(s.close * 2)); i++) times.push(indexToTime(i));
+    for (let i = Math.round(s.open * 2); i <= lastIndex(s); i++) times.push(indexToTime(i));
     let pick = selected;
     if (!pick) {
         // Start at the current half hour today, otherwise 8 PM.
-        const nowIdx = Math.floor(damascusMinutes() / 30);
-        const idx = $('m-date').value === damascusDateStr() ? nowIdx : 40;
+        const nowIdx = Math.floor(nowMinutes() / 30);
+        const idx = $('m-date').value === tonight() ? nowIdx : 40;
         pick = times.find(x => timeToIndex(x) >= idx) || times[times.length - 1] || indexToTime(nowIdx);
     }
     if (!times.includes(pick)) { times.push(pick); times.sort((a, b) => toMinutes(a) - toMinutes(b)); }
-    $('m-time').innerHTML = times.map(x => `<option value="${esc(x)}">${esc(timeText(x))}</option>`).join('');
+    $('m-time').innerHTML = times.map(x => `<option value="${esc(x)}">${esc(timeOption(x))}</option>`).join('');
     $('m-time').value = pick;
 }
 
 function seatNowChanged() {
     const now = $('m-now').checked;
     $('m-when').hidden = now || isFan();
-    if (now) { $('m-date').value = damascusDateStr(); fillTimes(indexToTime(Math.floor(damascusMinutes() / 30))); }
+    if (now) { $('m-date').value = tonight(); fillTimes(indexToTime(Math.floor(nowMinutes() / 30))); }
     updateHint();
 }
 
@@ -605,6 +620,7 @@ async function saveBooking() {
     } else {
         Object.assign(data, { date: $('m-date').value, time: $('m-time').value, duration: Math.max(0.5, Math.min(8, Number($('m-duration').value) || 3)) });
         if (!data.date || !data.time) return notify(t('needDate'));
+        Object.assign(data, realSlot(data.date, data.time));
     }
     const btn = $('m-save');
     btn.disabled = true;
@@ -646,9 +662,39 @@ async function setVenueTab(tab) {
     if (tab === 'account') return;
     try { await loadResDoc(); } catch (e) { return failed(e); }
     if (!st.res) return notify(t('notLoaded'));
-    if (tab === 'blocks') { $('block-date').min = damascusDateStr(); renderBlocks(); renderSlotGrid(); }
+    if (tab === 'blocks') { $('block-date').min = tonight(); renderBlocks(); renderSlotGrid(); fillLast(); }
     if (tab === 'page' && !st.pageFilled) { fillPage(); st.pageFilled = true; }   // keeps unsaved typing when switching tabs
     if (tab === 'events') renderEvents();
+}
+
+// ── LAST ONLINE BOOKING ──
+const LAST_CHOICES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4];
+function fillLast() {
+    const { open, close, lastBefore } = st.set;
+    const choices = [...new Set([...LAST_CHOICES, lastBefore])].filter(h => h < close - open).sort((a, b) => a - b);
+    $('hours-now').textContent = t('openNow', { from: timeText(open), to: timeText(close) });
+    $('last-before').innerHTML = choices.map(h => `<option value="${h}">${esc(`${lastText(h)}${sep}${timeText(close - h)}`)}</option>`).join('');
+    $('last-before').value = String(lastBefore);
+}
+function lastText(h) {
+    if (!h) return t('atClosing');
+    if (h < 1) return t('halfBefore');
+    return h === 1 ? t('hourBefore') : h === 2 ? t('twoBefore') : t('hoursBefore', { n: h });
+}
+async function saveLast() {
+    if (!st.resId) return notify(t('notLoaded'));
+    const lastBefore = Number($('last-before').value);
+    try {
+        await updateDoc(doc(db, 'restaurants', st.resId), { lastBefore });
+        st.res.lastBefore = lastBefore;
+        st.set = venueSettings(st.res);
+        notify(t('lastSaved', { time: timeText(st.set.close - lastBefore) }));
+    } catch (e) {
+        if (e.code !== 'permission-denied') return failed(e);
+        console.error(e);
+        notify(t('lastDenied'));
+        fillLast();
+    }
 }
 
 // ── BLOCKED TIMES ──
@@ -657,7 +703,7 @@ function renderSlotGrid() {
     if (!date) { $('block-slot-grid').innerHTML = `<p class="hint" style="grid-column:1/-1;">${esc(t('pickDate'))}</p>`; return; }
     const already = (st.res && st.res.blockedSlots && st.res.blockedSlots[date]) || [];
     let html = '';
-    for (let i = Math.round(st.set.open * 2); i < Math.min(48, Math.round(st.set.close * 2)); i++) {
+    for (let i = Math.round(st.set.open * 2); i <= lastIndex(st.set); i++) {
         const s = indexToTime(i), on = st.blockSlots.has(s);
         html += `<button type="button" class="${on ? 'on' : ''}" aria-pressed="${on}" ${already.includes(s) ? 'disabled' : ''} data-action="toggleSlot" data-slot="${s}">${esc(timeText(s))}</button>`;
     }
@@ -698,7 +744,7 @@ async function saveBlock() {
 
 function renderBlocks() {
     if (!st.res) return;
-    const today = damascusDateStr();
+    const today = tonight();
     const rows = (st.res.closedDates || []).filter(d => d >= today).map(date => ({ date, type: 'full', text: t('wholeDay') }));
     Object.entries(st.res.blockedSlots || {}).forEach(([date, list]) => {
         if (date >= today && list && list.length) rows.push({ date, type: 'slots', text: list.map(timeText).join(sep) });
@@ -828,7 +874,7 @@ async function renderEvents() {
     const box = $('events-list');
     box.innerHTML = `<p class="hint">${esc(t('loading'))}</p>`;
     try { await loadEvents(); } catch (e) { box.innerHTML = ''; return failed(e); }
-    const today = damascusDateStr();
+    const today = tonight();
     const taken = {};
     st.bookings.forEach(b => { if (b.matchId && !b.archived && ['Pending', 'Accepted', 'Seated'].includes(b.status)) taken[b.matchId] = (taken[b.matchId] || 0) + (parseInt(b.persons, 10) || 1); });
     const list = [...events.filter(m => m.date >= today), ...events.filter(m => m.date < today).reverse()];
@@ -904,7 +950,7 @@ async function waitBook(id) {
             restaurant: st.restaurant, name: w.name, phone: w.phone, date: w.date, time: w.time, persons, duration: Number(w.duration) || 2,
             status: 'Accepted', source: 'Waitlist', lang: w.lang || LANG,
         };
-        const made = await addDoc(collection(db, 'reservations'), { ...data, createdAt: serverTimestamp() });
+        const made = await addDoc(collection(db, 'reservations'), { ...data, ...realSlot(data.date, data.time), createdAt: serverTimestamp() });
         await deleteDoc(doc(db, 'waitlist', id));
         if (openWhatsApp(w.phone, acceptedMsg({ ...data, id: made.id }))) notify(t('didAccept', { name: w.name }));
     } catch (e) { failed(e); }
@@ -938,6 +984,7 @@ bindActions({
     },
     toggleSlot: (el) => { const s = el.dataset.slot; if (st.blockSlots.has(s)) st.blockSlots.delete(s); else st.blockSlots.add(s); renderSlotGrid(); },
     saveBlock,
+    saveLast,
     unblock: (el) => unblock(el.dataset.date, el.dataset.type),
     pickFile: (el) => $(el.dataset.target).click(),
     addGalleryUrl: () => addUrl('gallery-url', st.gallery),

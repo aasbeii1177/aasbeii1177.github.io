@@ -29,9 +29,21 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
+## New in v8.1: open past midnight
+
+- Booking times run from the restaurant's opening time to its closing time, including after midnight (open 10 AM, close 2 AM: bookings from 10 AM to 2 AM).
+- **Last booking** is at closing time unless changed to half an hour, 1 hour, 2 hours… before closing. Restaurants set it in the staff portal (Venue → Booking times). The admin can set it too (Venues → Hours and tables).
+- Opening and closing hours are set by the admin only.
+- A 1 AM booking is saved under its true calendar date and shown under the night it belongs to, with "(early Saturday)" next to it.
+- Staff's "Today" stays on the same night until one hour after closing.
+- Sign out has its own button in both portals: bottom of the side menu on laptops, top bar on phones.
+- Restaurants with no last booking set used to stop 1 hour before closing. They now run to closing time.
+
+**One change in Firebase:** publish `_firebase/firestore.rules` again (Firestore Database → Rules). It lets restaurants save their own last booking. Until then everything else works, and the admin can set it for them.
+
 ## New in v8: staff and admin redesign
 
-Same logo, colours and fonts as the customer site. The database rules are the same as v6 and v7.
+Same logo, colours and fonts as the customer site.
 
 **Staff portal**
 - Four screens: Today, Calendar, Waitlist, Venue. Today is split into New, Arriving and Seated.
@@ -54,7 +66,7 @@ Same logo, colours and fonts as the customer site. The database rules are the sa
 2. Delete these from the repo if they are there: `staff/css/staff-en.css`, `staff/css/staff-ar.css`, `css/customer-en.css`, `css/customer-ar.css`, `css/shared.css`.
 3. Reload the staff portal once on each restaurant's device.
 
-Nothing to do in Firebase if the v6 rules are already published.
+In Firebase, publish the updated `_firebase/firestore.rules` (see v8.1 above).
 
 ## New in v7: customer site redesign
 
@@ -76,7 +88,6 @@ Nothing to do in Firebase if the v6 rules are already published.
 - Admin password reset no longer deletes the manager link first.
 
 **Booking**
-- Time slots stop at the restaurant's closing time (or Last Seating if set) and sittings never run past closing.
 - Party size limited to the restaurant's Max party (default 20, never more than capacity).
 - Guests can add a note (allergies, occasion). Staff see it.
 - The success screen says the booking is a request until the restaurant confirms, and shows the private link.

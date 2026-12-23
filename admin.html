@@ -36,9 +36,11 @@
                 <button type="button" class="nav-tab" data-nav="reports" data-action="setView" data-view="reports"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg><span>Reports</span><span class="dot" id="dot-reports" hidden></span></button>
                 <button type="button" class="nav-tab" data-nav="settings" data-action="setView" data-view="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span><span class="dot" id="dot-settings" hidden></span></button>
             </nav>
+            <button type="button" class="side-out" data-action="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg><span>Sign out</span></button>
         </div></div>
 
         <main class="main">
+            <div class="phone-bar"><img src="img/logo-mark.png" alt="Tawelty" width="80" height="37"><button type="button" class="phone-out" data-action="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg><span>Sign out</span></button></div>
             <!-- OVERVIEW -->
             <section id="view-overview">
                 <div class="head"><h1>Overview</h1></div>
@@ -95,7 +97,7 @@
                                 <div class="three">
                                     <div class="field"><label for="res-open">Opens at</label><select id="res-open" class="input"></select></div>
                                     <div class="field"><label for="res-close">Closes at</label><select id="res-close" class="input"></select></div>
-                                    <div class="field"><label for="res-last-seating">Last booking</label><select id="res-last-seating" class="input"></select><span class=hint>The latest time a guest can book.</span></div>
+                                    <div class="field"><label for="res-last-before">Last booking</label><select id="res-last-before" class="input"></select><span class=hint>The restaurant can change this in the staff portal.</span></div>
                                     <div class="field"><label for="res-capacity">Seats</label><input type="number" id="res-capacity" class="input" placeholder="40" min="1" inputmode="numeric"><span class=hint>Most guests at one time.</span></div>
                                     <div class="field"><label for="res-tables">Tables</label><input type="number" id="res-tables" class="input" placeholder="10" min="1" inputmode="numeric"></div>
                                     <div class="field"><label for="res-online-tables">Tables bookable online</label><input type="number" id="res-online-tables" class="input" placeholder="All of them" min="0" inputmode="numeric"><span class=hint>The rest stay for walk-ins.</span></div>
@@ -103,7 +105,7 @@
                                     <div class="field"><label for="res-max-party">Largest online group</label><input type="number" id="res-max-party" class="input" placeholder="20" min="1" max="50" inputmode="numeric"></div>
                                     <div class="field"><label for="res-vip">VIP after this many visits</label><input type="number" id="res-vip" class="input" placeholder="3" min="1" inputmode="numeric"></div>
                                 </div>
-                                <p class="hint">Closing after midnight isn’t supported yet. Use 12:00 AM (midnight).</p>
+                                <p class="hint" id="hours-note"></p>
                             </div>
 
                             <div id="ed-photos" hidden>

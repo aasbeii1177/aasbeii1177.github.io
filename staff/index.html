@@ -39,6 +39,7 @@
                 <button type="button" class="nav-tab" data-nav="waitlist" data-action="setView" data-view="waitlist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><span>Waitlist</span><span class="dot" id="dot-waitlist" hidden></span></button>
                 <button type="button" class="nav-tab" data-nav="venue" data-action="setView" data-view="venue"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V11a8 8 0 0 1 16 0v10zM10 21v-6h4v6"/></svg><span>Venue</span><span class="dot" id="dot-venue" hidden></span></button>
             </nav>
+            <button type="button" class="side-out" data-action="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg><span>Sign out</span></button>
         </div>
         <div>
             <header class="top">
@@ -46,6 +47,7 @@
                     <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
                     <div><h1 id="manager-title"></h1><div class="clock" id="clock"></div></div>
                     <button type="button" class="pause" id="btn-pause" data-action="togglePause">Pause</button>
+                    <button type="button" class="top-out" data-action="logout" aria-label="Sign out" title="Sign out"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg></button>
                 </div>
                 <div class="seats"><p><span id="live-seats"></span><span id="live-tables"></span></p><div class="meter"><i id="meter"></i></div></div>
                 <div class="paused-note" id="paused-note" hidden>Online bookings are paused for today.</div>
@@ -89,13 +91,18 @@
                 <!-- VENUE -->
                 <section id="view-venue" class="single" hidden>
                     <div class="chips" id="venue-tabs">
-                        <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">Blocked times</button>
+                        <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">Booking times</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="page">Restaurant page</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="events" id="tab-events" hidden>Events</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="account">Account</button>
                     </div>
 
                     <div id="venue-blocks">
+                        <div class="card-box">
+                            <h2>Last online booking</h2><p>The latest time a guest can book online. You can still add later bookings yourself. <span id="hours-now"></span></p>
+                            <div class="field"><label for="last-before">Last online booking</label><select id="last-before" class="input"></select></div>
+                            <button type="button" class="btn btn-dark" data-action="saveLast">Save</button>
+                        </div>
                         <div class="card-box">
                             <h2>Block online bookings</h2><p>Guests can’t book a blocked day or time online. Bookings you already have stay in place.</p>
                             <div class="field"><label for="block-date">Date</label><input type="date" id="block-date" class="input"></div>

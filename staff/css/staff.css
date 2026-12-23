@@ -144,3 +144,14 @@ body.venue-view .add-bar { display: none; }
 .strip .pick { flex-basis: 78px; }
 @media (min-width: 900px) { .main { padding-bottom: 110px; } }
 @media (min-width: 900px) and (max-width: 1150px) { .acts .btn.big:has(+ .dots) { flex: 1; } }
+
+/* Sign out: foot of the side menu on laptops, top bar on phones */
+.side-out { display: none; }
+.top-out { width: 46px; height: 46px; flex-shrink: 0; border-radius: var(--r-m); background: var(--charcoal-soft); color: #fff; display: flex; align-items: center; justify-content: center; }
+html[dir="rtl"] .top-out .i, html[dir="rtl"] .side-out .i { transform: scaleX(-1); }
+@media (max-width: 420px) { .top-row { gap: 9px; } .top-row img { display: none; } .pause { padding: 0 12px; } }
+@media (min-width: 900px) {
+    .top-out { display: none; }
+    .side-out { display: flex; align-items: center; gap: 12px; position: fixed; bottom: 16px; inset-inline-start: 12px; width: 166px; min-height: 52px; padding: 0 14px; border-radius: var(--r-s); color: #fff; background: var(--charcoal-soft); font-size: 16px; font-weight: 600; }
+}
+@media (min-width: 900px) and (max-width: 1150px) { .side-out { width: 152px; } }

@@ -13,7 +13,8 @@ import {
 } from './utils.js';
 import { fillCountrySelects } from './countries.js';
 import {
-    slotIdFor, slotDataFrom, venueSettings, computeTimeGrid, seatsByMatch, timeToIndex, indexToTime
+    slotIdFor, slotDataFrom, venueSettings, computeTimeGrid, seatsByMatch, timeToIndex, indexToTime,
+    realSlot, nightOf, currentNight, nightNote, holdsForNight
 } from './booking-core.js';
 import { STRINGS, CITY_AR } from './i18n.js';
 
@@ -57,10 +58,13 @@ const isEvening = () => damascusHour() >= 16;
 function dayText(date, long = false) {
     const today = damascusDateStr();
     if (date === today) return t(isEvening() ? 'tonight' : 'today');
+    if (date === addDays(today, -1) && damascusHour() < 6) return t('tonight');   // last night isn't over yet
     if (date === addDays(today, 1)) return t('tomorrow');
     return formatDate(date, LANG, long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
 }
 const timeText = (time) => formatTime12(time, LANG);
+// "Fri 25 Dec, 1:00 AM (early Saturday)"
+const whenText = (date, time, long = true) => `${dayText(date, long)}${sep}${timeText(time)}${nightNote(date, time, LANG)}`;
 
 // ── RESTAURANT FIELDS IN THE PAGE'S LANGUAGE ──
 const L = {
@@ -144,6 +148,7 @@ async function loadHome() {
         });
         state.restaurants.sort((a, b) => L.name(a).localeCompare(L.name(b), LANG));
         state.shown = state.restaurants;
+        if (!state.touched && setupFinder()) { state.holds = undefined; loadHolds().then(renderList); }
         renderCuisineChips();
         fillFilterSelects();
         renderList();
@@ -154,20 +159,27 @@ async function loadHome() {
     }
 }
 
+// Runs once at the start, and again when the restaurants (and so the latest closing
+// time) are known. Returns true when the chosen day changed.
 function setupFinder() {
-    const today = damascusDateStr();
-    const now = damascusMinutes();
+    // The place open latest decides how late the list goes, and whether last night is still on.
+    const places = state.restaurants.filter(r => !isFan(r)).map(venueSettings);
+    const latest = places.reduce((a, s) => (s.close > a.close ? s : a), { open: 12, close: 23.5, lastBefore: 0 });
+    const lastIdx = Math.min(Math.max(47, Math.round((latest.close - latest.lastBefore) * 2)), 60);
+    const night = currentNight(latest);
+    const today = night.date, now = night.minutes;
+    const before = state.want && state.want.date;
     // Start with a sensible time: 8 PM, or about an hour from now in the evening.
     let first = today, idx = 40;
-    if (now > 22 * 60) first = addDays(today, 1);
-    else if (now >= 19 * 60) idx = Math.min(47, Math.ceil((now + 45) / 30));
-    state.want = { date: first, time: indexToTime(idx), guests: 2 };
+    if (now >= 19 * 60) idx = Math.ceil((now + 45) / 30);
+    if (now > 22 * 60 && idx > lastIdx - 1) { first = addDays(today, 1); idx = 40; }
+    state.want = { date: first, time: indexToTime(idx), guests: (state.want && state.want.guests) || 2 };
 
     let days = '';
     for (let i = 0; i < 30; i++) { const d = addDays(today, i); days += `<option value="${d}">${esc(dayText(d))}</option>`; }
     $('f-day').innerHTML = days;
     let times = '';
-    for (let i = 16; i < 48; i++) times += `<option value="${indexToTime(i)}">${esc(timeText(indexToTime(i)))}</option>`;
+    for (let i = 16; i <= lastIdx; i++) times += `<option value="${indexToTime(i)}">${esc(timeText(indexToTime(i)))}</option>`;
     $('f-time').innerHTML = times;
     let sizes = '';
     for (let n = 1; n <= 20; n++) sizes += `<option value="${n}">${n}</option>`;
@@ -175,9 +187,11 @@ function setupFinder() {
     $('f-day').value = state.want.date;
     $('f-time').value = state.want.time;
     $('f-guests').value = String(state.want.guests);
+    return before !== state.want.date;
 }
 
 async function finderChanged() {
+    state.touched = true;
     const dayChanged = state.want.date !== $('f-day').value;
     state.want = { date: $('f-day').value, time: $('f-time').value, guests: Number($('f-guests').value) };
     if (dayChanged) { state.holds = undefined; renderList(); await loadHolds(); }
@@ -190,7 +204,7 @@ async function loadHolds() {
     let map = null;
     try {
         map = new Map();
-        (await readSlots([['date', date]])).forEach(s => {
+        (await readNight([], date)).forEach(s => {
             if (!map.has(s.restaurant)) map.set(s.restaurant, []);
             map.get(s.restaurant).push(s);
         });
@@ -202,7 +216,7 @@ function gridFor(r, date, guests, holds) {
     return computeTimeGrid({
         settings: venueSettings(r), groupSize: guests, holds,
         blocked: (r.blockedSlots && r.blockedSlots[date]) || [],
-        isToday: date === damascusDateStr(), nowMinutes: damascusMinutes(),
+        date,
     });
 }
 
@@ -564,7 +578,7 @@ function openBooking(r, time = '') {
     $('selected-restaurant-title').textContent = L.name(r);
     $('selected-restaurant-sub').textContent = L.cuisine(r) + sep + placeText(r);
     $('note').value = '';
-    $('date').min = damascusDateStr();
+    $('date').min = firstNight();
     $('date').value = '';
     $('btn-send').disabled = false;
     $('btn-send').textContent = t('sendBooking');
@@ -603,13 +617,16 @@ function pickSize(n) {
     updateSummary();
 }
 
+// The first day that can be booked here: last night, if the place is still open.
+const firstNight = () => currentNight(state.settings).date;
+
 function renderDays() {
-    const today = damascusDateStr();
+    const today = firstNight();
     const closed = state.current.closedDates || [];
     let html = '';
     for (let i = 0; i < 14; i++) {
         const d = addDays(today, i);
-        const label = i < 2 ? dayText(d) : formatDate(d, LANG, { weekday: 'short' });
+        const label = i < 2 || d === damascusDateStr() ? dayText(d) : formatDate(d, LANG, { weekday: 'short' });
         html += `<button type="button" class="pick ${state.date === d ? 'selected' : ''}" data-action="pickDay" data-date="${d}" aria-pressed="${state.date === d}" aria-label="${esc(dayText(d, true))}" ${closed.includes(d) ? 'disabled' : ''}><span>${esc(label)}</span><b>${Number(d.slice(8))}</b></button>`;
     }
     $('days').innerHTML = html;
@@ -619,10 +636,10 @@ function renderDays() {
 
 function pickDay(date) {
     if (!date) return;
-    if (date < damascusDateStr()) { notify(t('pastDate')); $('date').value = ''; return; }
+    if (date < firstNight()) { notify(t('pastDate')); $('date').value = ''; return; }
     state.preferred = state.time || state.preferred;
     state.date = date;
-    if (date <= addDays(damascusDateStr(), 13)) $('date').value = '';
+    if (date <= addDays(firstNight(), 13)) $('date').value = '';
     renderDays();
     updateTimeSlots();
 }
@@ -636,6 +653,12 @@ async function readSlots(filters) {
     const out = [];
     snap.forEach(d => out.push(d.data()));
     return out;
+}
+
+// One night's holds, including the hours after midnight.
+async function readNight(filters, date) {
+    const [day, next] = await Promise.all([date, addDays(date, 1)].map(d => readSlots([...filters, ['date', d]])));
+    return holdsForNight(day, next);
 }
 
 // One time in a grid. action 'selectSlot' picks it here; 'book' opens the form with it.
@@ -652,7 +675,7 @@ function timeButton(g, { action = 'selectSlot', id = '' } = {}) {
 // blocked) a minute ago counts.
 async function freshGrid() {
     const { current: r, date, guests } = state;
-    const [snap, holds] = await Promise.all([getDoc(doc(db, 'restaurants', r.id)), readSlots([['restaurant', r.name], ['date', date]])]);
+    const [snap, holds] = await Promise.all([getDoc(doc(db, 'restaurants', r.id)), readNight([['restaurant', r.name]], date)]);
     const latest = snap.exists() ? { ...r, ...snap.data() } : r;
     if ((latest.closedDates || []).includes(date)) return null;
     return gridFor(latest, date, guests, holds);
@@ -678,6 +701,7 @@ async function updateTimeSlots() {
         const list = few ? [...open].sort((a, b) => far(a) - far(b)).slice(0, 9).sort((a, b) => timeToIndex(a.time) - timeToIndex(b.time)) : open;
         $('time-grid').innerHTML = list.map(g => timeButton(g)).join('') +
             (few ? `<button type="button" class="link all-times" data-action="allTimes">${esc(t('allTimes'))}</button>` : '') +
+            (list.some(g => timeToIndex(g.time) >= 48) ? `<p class="grid-hint">${esc(t('afterMidnight', { day: formatDate(addDays(state.date, 1), LANG, { weekday: 'long' }) }))}</p>` : '') +
             (list.some(g => g.state === 'short') ? `<p class="grid-hint">${esc(t('shortHint'))}</p>` : '') +
             (list.some(g => g.state === 'full') ? `<p class="grid-hint">${esc(t('waitlistHint'))}</p>` : '') +
             (list.some(g => g.state === 'blocked') ? `<p class="grid-hint">${esc(t('someReserved'))}</p>` : '');
@@ -745,14 +769,16 @@ function selectMatch(el) {
     updateSummary();
 }
 
-const endTime = (start, hours) => indexToTime(Math.min(48, timeToIndex(start) + Math.round(hours * 2)));
 const hoursLabel = (h) => (h === 1 ? t('oneHour') : h === 2 && S.twoHours ? S.twoHours : t('nHours', { n: h }));
 
 function summaryHtml() {
     const { time, date, guests, match, hours } = state;
     if (!time) return `${esc(guestsText(guests))}${isFan(state.current) ? '' : sep + esc(dayText(date, true))}<span>${esc(t(isFan(state.current) ? 'pickMatch' : 'pickTime'))}</span>`;
-    const line = `${esc(dayText(date, true))}${sep}${esc(timeText(time))}${sep}${esc(guestsText(guests))}`;
-    return `${line}<span>${esc(match ? match.name : t('until', { time: timeText(endTime(time, hours)) }))}</span>`;
+    const line = `${esc(whenText(date, time))}${sep}${esc(guestsText(guests))}`;
+    if (match) return `${line}<span>${esc(match.name)}</span>`;
+    // A booking close to closing time doesn't promise a table after closing.
+    const end = Math.min(timeToIndex(time) + Math.round(hours * 2), Math.round(state.settings.close * 2));
+    return end > timeToIndex(time) ? `${line}<span>${esc(t('until', { time: timeText(indexToTime(end)) }))}</span>` : line;
 }
 function updateSummary() { if (state.current) $('book-sum').innerHTML = summaryHtml(); }
 
@@ -799,8 +825,7 @@ async function submitBooking() {
             restaurant: r.name,
             name: name.slice(0, 80),
             phone: phone.full,
-            date: state.date,
-            time: state.time,
+            ...realSlot(state.date, state.time),   // 1 AM is saved under its true date
             persons: state.guests,
             duration: state.hours || state.settings.duration,
             status: 'Pending',
@@ -825,7 +850,7 @@ async function submitBooking() {
         $('booking-link').value = bookingLink(resRef.id);
         $('booking-code').textContent = resRef.id;
         $('copy-link-btn').textContent = t('copy');
-        $('done-sum').innerHTML = `${esc(L.name(r))}<br>${esc(dayText(state.date, true))}${sep}${esc(timeText(state.time))}${sep}${esc(guestsText(state.guests))}${state.match ? `<br>${esc(state.match.name)}` : ''}`;
+        $('done-sum').innerHTML = `${esc(L.name(r))}<br>${esc(whenText(state.date, state.time))}${sep}${esc(guestsText(state.guests))}${state.match ? `<br>${esc(state.match.name)}` : ''}`;
         show('step1', false);
         show('step3', true, 'block');
         window.scrollTo(0, 0);
@@ -876,7 +901,6 @@ async function renderMyBookings() {
         return;
     }
     list.innerHTML = `<div class="list-empty">${esc(t('loadingBookings'))}</div>`;
-    const today = damascusDateStr();
     const cards = await Promise.all(ids.map(async (id) => {
         try {
             const snap = await getDoc(doc(db, 'reservations', id));
@@ -885,7 +909,10 @@ async function renderMyBookings() {
             const r = state.restaurants.find(x => x.name === d.restaurant);
             const title = r ? L.name(r) : d.restaurant;
             const cancelled = d.archived || d.status === 'Declined' || d.status === 'Cancelled';
-            const past = d.date < today;
+            // Shown under the night it belongs to, by that restaurant's hours.
+            const hours = venueSettings(r || {});
+            const night = nightOf(d.date, d.time, hours);
+            const past = night.date < currentNight(hours, 1).date;
             let status, cls = 'no';
             if (d.archived) status = t('statusCancelled');
             else if (d.status === 'Declined') status = t('statusDeclined');
@@ -905,7 +932,7 @@ async function renderMyBookings() {
             <article class="ticket">
                 <div class="ticket-top"><h3>${esc(title)}</h3><span class="status ${cls}">${esc(status)}</span></div>
                 ${d.matchName ? `<p>${esc(d.matchName)}</p>` : ''}
-                <p>${esc(dayText(d.date, true))}${sep}${esc(timeText(d.time))}</p>
+                <p>${esc(whenText(night.date, night.time))}</p>
                 <p class="muted">${esc(guestsText(d.persons))}</p>
                 <div class="ticket-actions">${action}<button type="button" class="link" data-action="forgetBooking" data-id="${id}">${esc(t('removeFromDevice'))}</button></div>
             </article>`;
@@ -977,7 +1004,7 @@ function openWaitlist(date, time, persons, hours) {
     const r = state.current;
     state.waitlist = { date, time, persons, hours };
     $('wl-slot-display').textContent = t('waitlistSlot', {
-        place: L.name(r), date: dayText(date, true), time: timeText(time), guests: guestsText(persons),
+        place: L.name(r), date: dayText(date, true), time: timeText(time) + nightNote(date, time, LANG), guests: guestsText(persons),
     });
     $('wl-name').value = $('name').value || '';
     $('wl-phone').value = $('phone').value || '';
@@ -1004,8 +1031,7 @@ async function submitWaitlist() {
             restaurant: state.current.name,
             name: name.slice(0, 80),
             phone: phone.full,
-            date: w.date,
-            time: w.time,
+            ...realSlot(w.date, w.time),
             persons: w.persons,
             duration: w.hours,
             contacted: false,

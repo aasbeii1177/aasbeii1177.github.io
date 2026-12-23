@@ -7,8 +7,8 @@ import {
 } from './fb-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from './fb-storage.js';
 import { esc, bgUrl, PLACEHOLDER_IMG, digitsOnly, formatDate, formatTime12, bindActions, $ } from './utils.js';
-import { damascusDateStr } from './time.js';
-import { venueSettings } from './booking-core.js';
+import { damascusDateStr, addDays } from './time.js';
+import { venueSettings, nightOf, currentNight } from './booking-core.js';
 import { syncBookings, clearOrphanSlots } from './sync.js';
 
 const auth = getAuth(app);
@@ -88,12 +88,17 @@ function setView(view) {
 }
 
 // ── OVERVIEW ──
+// A booking at 1 AM counts for the night before, by that venue's hours.
+const hoursFor = (name) => venueSettings(st.venues.find(v => v.name === name) || {});
+const nightDate = (b) => (b.date && b.time ? nightOf(b.date, b.time, hoursFor(b.restaurant)).date : b.date || '');
+
 async function loadOverview() {
     const today = damascusDateStr();
     try {
         const read = async (f, v) => (await getDocs(query(collection(db, 'reservations'), where(f, '==', v)))).docs.map(d => d.data()).filter(b => !b.archived);
-        const [day, pending] = await Promise.all([read('date', today), read('status', 'Pending')]);
-        const on = day.filter(b => b.status !== 'Declined');
+        const [last, day, next, pending] = await Promise.all([read('date', addDays(today, -1)), read('date', today), read('date', addDays(today, 1)), read('status', 'Pending')]);
+        // "Today" is each venue's own night, which can run past midnight.
+        const on = [...last, ...day, ...next].filter(b => b.status !== 'Declined' && nightDate(b) === currentNight(hoursFor(b.restaurant)).date);
         const waiting = pending.filter(b => b.date >= today);
         const guests = on.filter(b => b.status !== 'No-Show').reduce((n, b) => n + (parseInt(b.persons, 10) || 0), 0);
         const live = st.venues.filter(v => v.isOpen !== false).length;
@@ -152,8 +157,26 @@ const hourText = (h) => (h === 24 ? '12:00 AM (midnight)' : h === 12 ? '12:00 PM
 function fillHours() {
     const opts = (list) => list.map(h => `<option value="${h}">${hourText(h)}</option>`).join('');
     $('res-open').innerHTML = opts(HOURS.filter(h => h < 24));
-    $('res-close').innerHTML = opts(HOURS.filter(h => h > 0));
-    $('res-last-seating').innerHTML = '<option value="">1 hour before closing</option>' + opts(HOURS.filter(h => h < 24));
+    fillClosing(24, 0);
+}
+// Closing times run from half an hour after opening to 24 hours later, so 2 AM is
+// "26". The last booking is counted back from closing.
+function fillClosing(close = Number($('res-close').value), before = Number($('res-last-before').value)) {
+    const open = Number($('res-open').value);
+    let html = '';
+    for (let h = open + 0.5; h <= open + 24; h += 0.5) html += `<option value="${h}">${h === open + 24 ? 'Open 24 hours' : h > 24 ? `${formatTime12(h)} (after midnight)` : hourText(h)}</option>`;
+    $('res-close').innerHTML = html;
+    while (close <= open) close += 24;
+    while (close > open + 24) close -= 24;
+    $('res-close').value = String(close);
+    const choices = [...new Set([0, 0.5, 1, 1.5, 2, 2.5, 3, 4, before])].filter(h => h < close - open).sort((a, b) => a - b);
+    $('res-last-before').innerHTML = choices.map(h => `<option value="${h}">${h === 0 ? 'At closing time' : h === 0.5 ? 'Half an hour before' : h === 1 ? '1 hour before' : `${h} hours before`}</option>`).join('');
+    $('res-last-before').value = String(choices.includes(before) ? before : 0);
+    hoursNote();
+}
+function hoursNote() {
+    const close = Number($('res-close').value), before = Number($('res-last-before').value);
+    $('hours-note').textContent = `Guests can book from ${formatTime12(Number($('res-open').value))} to ${formatTime12(close - before)}${close - before >= 24 ? ' (after midnight)' : ''}.`;
 }
 
 const TEXT_FIELDS = {
@@ -175,8 +198,7 @@ function fillEditor(v, id) {
     if (!v.price) $('res-price').value = '$$';
     const s = venueSettings(v);
     $('res-open').value = String(s.open);
-    $('res-close').value = String(s.close);
-    $('res-last-seating').value = s.lastSeating === null ? '' : String(s.lastSeating);
+    fillClosing(s.close, s.lastBefore);
     $('res-capacity').value = v.capacity ?? '';
     $('res-tables').value = v.tables ?? '';
     $('res-online-tables').value = v.onlineTables ?? '';
@@ -290,9 +312,6 @@ function readForm() {
     if (!(capacity >= 1)) return complain('res-capacity', 'Please add the number of seats.');
     if (!(tables >= 1)) return complain('res-tables', 'Please add the number of tables.');
     const openTime = Number($('res-open').value), closeTime = Number($('res-close').value);
-    if (closeTime <= openTime) return complain('res-close', 'Closing time must be after opening time.');
-    const last = $('res-last-seating').value;
-    if (last !== '' && (Number(last) < openTime || Number(last) >= closeTime)) return complain('res-last-seating', 'The last booking must be between opening and closing time.');
     const duration = number('res-duration') ?? 3;
     if (duration < 0.5 || duration > 8) return complain('res-duration', 'Hours per visit must be between 0.5 and 8.');
     const online = number('res-online-tables');
@@ -310,7 +329,8 @@ function readForm() {
         capacity, tables, onlineTables: online ?? tables, duration, openTime, closeTime,
         vipThreshold: number('res-vip') || 3,
         // An emptied optional field is removed from a saved venue, and left out of a new one.
-        ...(last !== '' ? { lastSeating: Number(last) } : isNew ? {} : { lastSeating: deleteField() }),
+        lastBefore: Number($('res-last-before').value),
+        ...(isNew ? {} : { lastSeating: deleteField() }),   // the older way of saving it
         ...(maxParty ? { maxParty } : isNew ? {} : { maxParty: deleteField() }),
     });
 }
@@ -567,7 +587,7 @@ async function generateReport() {
         const all = collection(db, 'reservations');
         const snap = await getDocs(name === 'ALL' ? all : query(all, where('restaurant', '==', name)));
         if (run !== reportRun) return;
-        const rows = snap.docs.map(d => d.data()).filter(r => !month || String(r.date || '').startsWith(month)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const rows = snap.docs.map(d => d.data()).filter(r => !month || String(nightDate(r)).startsWith(month)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
         st.reportRows = rows;
         const n = { seated: 0, guests: 0, accepted: 0, noShow: 0, cancelled: 0, waiting: 0 };
         const byDay = new Array(7).fill(0);
@@ -576,7 +596,7 @@ async function generateReport() {
             if (r.status === 'No-Show') { n.noShow++; return; }
             if (r.status === 'Pending') { n.waiting++; return; }
             if (r.status === 'Seated' || r.status === 'Finished') { n.seated++; n.guests += parseInt(r.persons, 10) || 0; } else if (r.status === 'Accepted') n.accepted++; else return;
-            if (r.date) byDay[new Date(r.date + 'T12:00:00Z').getUTCDay()]++;
+            if (r.date) byDay[new Date(nightDate(r) + 'T12:00:00Z').getUTCDay()]++;
         });
         $('rep-kpis').innerHTML = [
             [rows.length, 'Bookings', 'all requests'], [n.seated, 'Seated', plural(n.guests, 'guest')], [n.accepted, 'Confirmed', 'not marked as seated'],
@@ -674,6 +694,9 @@ $('v-search').addEventListener('input', renderVenues);
 $('ed-box').addEventListener('input', (e) => { e.target.classList.remove('bad'); if (!e.target.closest('#ed-logins')) st.dirty = true; });
 $('res-venue-type').addEventListener('change', toggleKind);
 $('res-image').addEventListener('change', showCover);
+$('res-open').addEventListener('change', () => fillClosing());
+$('res-close').addEventListener('change', () => fillClosing());
+$('res-last-before').addEventListener('change', hoursNote);
 $('image-file').addEventListener('change', (e) => uploadCard(e.target));
 $('hero-file').addEventListener('change', (e) => chooseHero(e.target));
 $('rep-venue').addEventListener('change', generateReport);

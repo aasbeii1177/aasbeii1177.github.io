@@ -1,6 +1,6 @@
 // Tawelty public site offline helper.
 // Change VERSION whenever you upload new files, so phones fetch the new ones.
-const VERSION = 'v8.0.0';
+const VERSION = 'v8.1.1';
 const CACHE = 'tawelty-site-' + VERSION;
 
 // Tawelty's own files. Requests for anything else (the staff portal, /calendar/,

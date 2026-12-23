@@ -97,3 +97,12 @@ body { padding-bottom: 96px; }
     .venues { grid-template-columns: minmax(0, 1fr); }
     .ed-save { bottom: calc(68px + env(safe-area-inset-bottom)); }
 }
+
+/* Sign out: foot of the side menu on laptops, top bar on phones */
+.side-out { display: none; }
+.phone-bar { display: flex; align-items: center; justify-content: space-between; background: var(--charcoal); margin: -22px -16px 20px; padding: 10px 16px; }
+.phone-out { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: var(--r-m); background: var(--charcoal-soft); color: #fff; font-size: 15px; font-weight: 600; }
+@media (min-width: 900px) {
+    .phone-bar { display: none; }
+    .side-out { display: flex; align-items: center; gap: 12px; position: fixed; bottom: 16px; inset-inline-start: 12px; width: 186px; min-height: 52px; padding: 0 14px; border-radius: var(--r-s); color: #fff; background: var(--charcoal-soft); font-size: 16px; font-weight: 600; }
+}

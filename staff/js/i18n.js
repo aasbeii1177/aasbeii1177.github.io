@@ -2,6 +2,7 @@
 export const STAFF_STRINGS = {
     en: {
         loginFailed: 'Wrong username or password.', noAccess: 'This account does not have staff access.', signingIn: 'Signing in…', signIn: 'Sign in',
+        confirmOut: 'Sign out? This device won’t alert you to new requests until you sign in again.',
         offline: 'Connection lost. The list may be out of date.',
         seatsNow: '{n} of {max} seats taken now', tablesNow: '{n} of {max} tables',
         pause: 'Pause', reopen: 'Reopen', confirmPause: 'Stop new online bookings for today?', paused: 'Online bookings are paused for today.', reopened: 'Online bookings are open again.',
@@ -20,6 +21,8 @@ export const STAFF_STRINGS = {
         newBooking: 'New booking', editBooking: 'Edit booking', chooseEvent: 'Choose an event…', pickEvent: 'Please choose an event.', needDate: 'Please choose a date and time.', badGuests: 'Guests must be between 1 and 50.', badPhone: 'Please check the phone number.',
         saving: 'Saving…', saveBooking: 'Save booking', saved: 'Booking saved.',
         closedDay: 'Closed', nBookings: '{n} bookings', nBooking: '1 booking',
+        afterMidnight: 'after midnight', openNow: 'You’re open {from} to {to}. To change your hours, contact Tawelty.', atClosing: 'At closing time', halfBefore: 'Half an hour before closing', hourBefore: '1 hour before closing', twoBefore: '2 hours before closing', hoursBefore: '{n} hours before closing',
+        lastSaved: 'Saved. The last online booking is at {time}.', lastDenied: 'This can’t be saved yet. Please ask Tawelty to set it for you.',
         pickDate: 'Choose a date first.', alreadyBlocked: 'That day is already blocked.', pickSlot: 'Choose at least one time.', blockedDay: '{date} is blocked.', blockedSlots: 'Blocked {n} times on {date}.', noBlocks: 'Nothing is blocked.', wholeDay: 'Whole day', unblock: 'Unblock', confirmUnblock: 'Unblock {date}?', hasBookings: 'You already have {n} bookings that day. They stay in place.',
         notLoaded: 'Your restaurant hasn’t loaded yet. Please try again.', loading: 'Loading…',
         noGallery: 'No photos yet.', noMenu: 'No menu photos yet.', cover: 'Main', remove: 'Remove', uploading: 'Uploading {n} of {max}…', uploadFailed: 'Upload failed: {msg}', badUrl: 'Links must start with https://', profileSaved: 'Saved. Guests can see it now.', savePage: 'Save page', unsaved: 'Added. Press Save page to publish it.',
@@ -30,6 +33,7 @@ export const STAFF_STRINGS = {
     },
     ar: {
         loginFailed: 'اسم المستخدم أو كلمة المرور غير صحيحة.', noAccess: 'هذا الحساب لا يملك صلاحية دخول بوابة الموظفين.', signingIn: 'جاري الدخول…', signIn: 'دخول',
+        confirmOut: 'تسجيل الخروج؟ لن يصلك تنبيه بالطلبات الجديدة على هذا الجهاز حتى تدخل من جديد.',
         offline: 'انقطع الاتصال. قد لا تكون القائمة محدّثة.',
         seatsNow: '{n} من {max} مقعداً مشغولة الآن', tablesNow: '{n} من {max} طاولات',
         pause: 'إيقاف', reopen: 'إعادة الفتح', confirmPause: 'إيقاف الحجوزات الإلكترونية الجديدة لليوم؟', paused: 'الحجز الإلكتروني متوقف لليوم.', reopened: 'عاد الحجز الإلكتروني.',
@@ -48,6 +52,8 @@ export const STAFF_STRINGS = {
         newBooking: 'حجز جديد', editBooking: 'تعديل الحجز', chooseEvent: 'اختر فعالية…', pickEvent: 'الرجاء اختيار فعالية.', needDate: 'الرجاء اختيار التاريخ والوقت.', badGuests: 'عدد الضيوف يجب أن يكون بين 1 و50.', badPhone: 'الرجاء التحقق من رقم الهاتف.',
         saving: 'جاري الحفظ…', saveBooking: 'احفظ الحجز', saved: 'تم حفظ الحجز.',
         closedDay: 'مغلق', nBookings: '{n} حجوزات', nBooking: 'حجز واحد',
+        afterMidnight: 'بعد منتصف الليل', openNow: 'دوامك من {from} إلى {to}. لتغييره تواصل مع طاولتي.', atClosing: 'عند الإغلاق', halfBefore: 'قبل الإغلاق بنصف ساعة', hourBefore: 'قبل الإغلاق بساعة', twoBefore: 'قبل الإغلاق بساعتين', hoursBefore: 'قبل الإغلاق بـ {n} ساعات',
+        lastSaved: 'تم الحفظ. آخر حجز إلكتروني الساعة {time}.', lastDenied: 'لا يمكن حفظ هذا الآن. اطلب من طاولتي ضبطه لك.',
         pickDate: 'اختر التاريخ أولاً.', alreadyBlocked: 'هذا اليوم محجوب مسبقاً.', pickSlot: 'اختر وقتاً واحداً على الأقل.', blockedDay: 'تم حجب {date}.', blockedSlots: 'تم حجب {n} أوقات في {date}.', noBlocks: 'لا يوجد شيء محجوب.', wholeDay: 'يوم كامل', unblock: 'إلغاء الحجب', confirmUnblock: 'إلغاء الحجب عن {date}؟', hasBookings: 'لديك {n} حجوزات في ذلك اليوم، وستبقى كما هي.',
         notLoaded: 'لم يتم تحميل مطعمك بعد. حاول مجدداً.', loading: 'جاري التحميل…',
         noGallery: 'لا توجد صور بعد.', noMenu: 'لا توجد صور للقائمة بعد.', cover: 'الرئيسية', remove: 'إزالة', uploading: 'جاري رفع {n} من {max}…', uploadFailed: 'فشل الرفع: {msg}', badUrl: 'يجب أن يبدأ الرابط بـ https://', profileSaved: 'تم الحفظ، ويراه الزبائن الآن.', savePage: 'احفظ الصفحة', unsaved: 'تمت الإضافة. اضغط «احفظ الصفحة» لنشرها.',

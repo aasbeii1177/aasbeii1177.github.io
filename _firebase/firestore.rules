@@ -58,7 +58,11 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isStaffOf(resource.data.name)
             && changedOnly(['closedDates', 'blockedSlots', 'description', 'descriptionAr',
-                            'gallery', 'menuImages', 'menuPdfUrl', 'phone', 'mapUrl']));
+                            'gallery', 'menuImages', 'menuPdfUrl', 'phone', 'mapUrl', 'lastBefore'])
+            && optional(request.resource.data, 'lastBefore',
+                        request.resource.data.get('lastBefore', 0) is number
+                        && request.resource.data.get('lastBefore', 0) >= 0
+                        && request.resource.data.get('lastBefore', 0) < 24));
 
       match /matches/{mid} {
         allow read: if true;
