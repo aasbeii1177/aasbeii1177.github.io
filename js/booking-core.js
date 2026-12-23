@@ -23,7 +23,6 @@ export function slotDataFrom(res) {
         status: String(res.status || 'Pending'),
         archived: res.archived === true,
     };
-    if (res.matchId) data.matchId = String(res.matchId);
     return data;
 }
 
@@ -67,7 +66,6 @@ export function venueSettings(r) {
         close,
         lastBefore: Math.max(0, Math.min(lastBefore, close - open)),
         maxParty: Math.max(1, Math.min(num(r.maxParty, 20), capacity)),
-        venueType: r.venueType || 'restaurant',
     };
 }
 
@@ -162,13 +160,3 @@ export function computeTimeGrid({ settings, groupSize, holds, blocked = [], date
     return out;
 }
 
-// Seats already taken per fan-zone match, from the slot documents.
-export function seatsByMatch(holds) {
-    const taken = {};
-    holds.forEach(h => {
-        if (h.matchId && !h.archived && (h.status === 'Pending' || h.status === 'Accepted' || h.status === 'Seated')) {
-            taken[h.matchId] = (taken[h.matchId] || 0) + (parseInt(h.persons, 10) || 1);
-        }
-    });
-    return taken;
-}

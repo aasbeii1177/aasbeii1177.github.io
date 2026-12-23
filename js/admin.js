@@ -10,6 +10,7 @@ import { esc, bgUrl, PLACEHOLDER_IMG, digitsOnly, formatDate, formatTime12, bind
 import { damascusDateStr, addDays } from './time.js';
 import { venueSettings, nightOf, currentNight } from './booking-core.js';
 import { syncBookings, clearOrphanSlots } from './sync.js';
+import { openGrowth } from './admin-stats.js';
 
 const auth = getAuth(app);
 const storage = getStorage(app);
@@ -74,7 +75,7 @@ onAuthStateChanged(auth, async (user) => {
 // ── VIEWS ──
 function setView(view) {
     if (view !== 'venues' && !leaveEditor()) return;
-    ['overview', 'venues', 'requests', 'reports', 'settings'].forEach(v => { $(`view-${v}`).hidden = v !== view; });
+    ['overview', 'venues', 'requests', 'reports', 'growth', 'settings'].forEach(v => { $(`view-${v}`).hidden = v !== view; });
     document.querySelectorAll('.nav-tab').forEach(b => {
         b.classList.toggle('active', b.dataset.nav === view);
         if (b.dataset.nav === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -84,6 +85,7 @@ function setView(view) {
     if (view === 'venues') renderVenues();
     if (view === 'requests') loadRequests();
     if (view === 'reports') openReports();
+    if (view === 'growth') openGrowth();
     if (view === 'settings') loadHero();
 }
 
@@ -101,11 +103,12 @@ async function loadOverview() {
         const on = [...last, ...day, ...next].filter(b => b.status !== 'Declined' && nightDate(b) === currentNight(hoursFor(b.restaurant)).date);
         const waiting = pending.filter(b => b.date >= today);
         const guests = on.filter(b => b.status !== 'No-Show').reduce((n, b) => n + (parseInt(b.persons, 10) || 0), 0);
-        const live = st.venues.filter(v => v.isOpen !== false).length;
+        const shown = st.venues.filter(v => v.venueType !== 'fanzone');   // old fan zones aren't on the site
+        const live = shown.filter(v => v.isOpen !== false).length;
         $('ov-kpis').innerHTML = [
             [on.length, 'Bookings today', plural(guests, 'guest')],
             [waiting.length, 'Waiting for an answer', 'today and later'],
-            [live, 'Venues live', plural(st.venues.length - live, 'hidden', 'hidden')],
+            [live, 'Venues live', plural(shown.length - live, 'hidden', 'hidden')],
         ].map(([n, l, sub]) => `<div class="kpi"><b>${n}</b>${l}<span>${sub}</span></div>`).join('');
 
         const by = (list) => { const m = new Map(); list.forEach(b => m.set(b.restaurant, [...(m.get(b.restaurant) || []), b])); return [...m].sort((a, b) => b[1].length - a[1].length); };
@@ -131,7 +134,7 @@ function renderVenues() {
     const list = st.venues.filter(v => !q || [v.name, v.nameAr, v.location, v.city].some(x => String(x || '').toLowerCase().includes(q)));
     $('v-items').innerHTML = list.map(v => `<button type="button" class="v-item ${st.editing === v.id ? 'on' : ''}" data-action="editVenue" data-id="${esc(v.id)}">
         <div><b>${esc(v.name)}</b><span>${esc([v.location, v.city && v.city !== 'Damascus' ? v.city : ''].filter(Boolean).join(', '))}</span></div>
-        <em class="${v.isOpen === false ? 'off' : ''}">${v.isOpen === false ? 'Hidden' : 'Live'}</em></button>`).join('')
+        <em class="${v.isOpen === false || v.venueType === 'fanzone' ? 'off' : ''}">${v.venueType === 'fanzone' ? 'Old fan zone, not shown' : v.isOpen === false ? 'Hidden' : 'Live'}</em></button>`).join('')
         || `<p class="none">${st.venues.length ? 'No venue matches.' : 'No venues yet.'}</p>`;
 }
 
@@ -190,10 +193,8 @@ function fillEditor(v, id) {
     st.original = v;
     st.live = v.isOpen !== false;
     Object.entries(TEXT_FIELDS).forEach(([el, key]) => { $(el).value = v[key] ?? ''; });
-    const fan = v.venueType === 'fanzone';
-    $('res-venue-type').value = fan ? 'fanzone' : 'restaurant';
-    $('res-cuisine').value = fan ? '' : v.cuisine || '';
-    $('res-category').value = fan ? v.cuisine || '' : '';
+    // An old fan zone's category isn't a cuisine.
+    $('res-cuisine').value = v.venueType === 'fanzone' ? '' : v.cuisine || '';
     $('res-city').value = v.city || 'Damascus';
     if (!v.price) $('res-price').value = '$$';
     const s = venueSettings(v);
@@ -224,7 +225,6 @@ function fillEditor(v, id) {
     document.querySelectorAll('#ed-tabs .chip').forEach(c => c.classList.remove('miss'));
     document.querySelectorAll('#ed-box .bad').forEach(x => x.classList.remove('bad'));
     showLive();
-    toggleKind();
     showCover();
     setTab('basics');
     $('ed-empty').hidden = true;
@@ -257,11 +257,6 @@ function setTab(tab) {
     // On a phone the tabs scroll sideways: keep the open one in view.
     const bar = $('ed-tabs'), chip = bar.querySelector('.active');
     bar.scrollLeft += chip.getBoundingClientRect().left + chip.offsetWidth / 2 - bar.getBoundingClientRect().left - bar.clientWidth / 2;
-}
-function toggleKind() {
-    const fan = $('res-venue-type').value === 'fanzone';
-    $('cuisine-fields').hidden = fan;
-    $('category-field').hidden = !fan;
 }
 function showCover() { $('cover').style.backgroundImage = bgUrl(val('res-image'), PLACEHOLDER_IMG); }
 function showLive() {
@@ -319,12 +314,12 @@ function readForm() {
     for (const [id, u] of [['res-image', d.image], ['res-menu-pdf', d.menuPdfUrl], ['res-map', d.mapUrl]]) {
         if (u && !/^(https?:\/\/|data:image\/)/i.test(u)) return complain(id, 'Links must start with https://');
     }
-    const fan = $('res-venue-type').value === 'fanzone';
     const maxParty = number('res-max-party');
+    // venueType is no longer written: fan zones are gone, and an old fan-zone
+    // listing keeps its type (and so stays off the site) when it is edited.
     return Object.assign(d, {
-        city: $('res-city').value, venueType: fan ? 'fanzone' : 'restaurant',
-        cuisine: fan ? (val('res-category') || 'Fan Zone') : (val('res-cuisine') || 'General'),
-        cuisineAr: fan ? '' : d.cuisineAr,
+        city: $('res-city').value,
+        cuisine: val('res-cuisine') || 'General',
         price: d.price || '$$', isOpen: st.live,
         capacity, tables, onlineTables: online ?? tables, duration, openTime, closeTime,
         vipThreshold: number('res-vip') || 3,
@@ -692,7 +687,6 @@ bindActions({
 $('login-section').addEventListener('submit', login);
 $('v-search').addEventListener('input', renderVenues);
 $('ed-box').addEventListener('input', (e) => { e.target.classList.remove('bad'); if (!e.target.closest('#ed-logins')) st.dirty = true; });
-$('res-venue-type').addEventListener('change', toggleKind);
 $('res-image').addEventListener('change', showCover);
 $('res-open').addEventListener('change', () => fillClosing());
 $('res-close').addEventListener('change', () => fillClosing());

@@ -8,7 +8,8 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 |---|---|
 | `index.html`, `index_ar.html` | Customer site, English and Arabic (same layout, same code) |
 | `css/site.css` | Customer styles, one file for both languages |
-| `js/app.js` | Customer app: table finder, restaurant page, one-screen booking, events, My bookings, waitlist, Join us |
+| `js/app.js` | Customer app: table finder, restaurant page, one-screen booking, My bookings, waitlist, Join us |
+| `js/track.js` | Anonymous visit counting (see v8.2) |
 | `js/i18n.js` | Every customer-facing text in English and Arabic |
 | `js/booking-core.js` | Opening hours, time slots, party size and seat counting (shared by site and staff) |
 | `js/sync.js` | Keeps the public availability list and published reviews up to date (used by staff and admin) |
@@ -19,7 +20,7 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 | `js/lang.js` | Sends Arabic-language visitors to `index_ar.html` (unless they picked English) |
 | `sw.js`, `js/sw-register.js`, `manifest*.json` | Home screen app (PWA) for the customer site |
 | `staff/` | Restaurant staff portal (`staff/js/staff.js`, `staff/js/i18n.js`, `staff/css/staff.css`, its own `sw.js`) |
-| `admin.html`, `js/admin.js`, `css/admin.css` | Admin panel |
+| `admin.html`, `js/admin.js`, `js/admin-stats.js`, `css/admin.css` | Admin panel (`admin-stats.js` is the Growth screen) |
 | `privacy.html`, `privacy_ar.html` | Short privacy note |
 | `img/` | Logo (transparent), hero image (laptops), sharing image, app icons, default venue drawing |
 | `robots.txt`, `sitemap.xml` | Search engines (admin, staff and design pages are hidden) |
@@ -28,6 +29,38 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
+
+## Fixed in v8.2.1
+
+- Search words that look like a phone number are no longer saved with visit records, as the privacy page promises.
+- Growth: bookings after midnight count for the night they belong to, as in Overview and Reports, and show after 11 PM in the hours chart.
+- Growth: fake or odd visit records can't add rows for restaurants that don't exist or break the search lists.
+- Overview: "Venues live" no longer counts old fan zones.
+- Growth on phones: labels and dates are no longer cut off, and the chart opens on the newest days.
+- `firestore.rules` is the same as v8.2.
+
+## New in v8.2: visit counting, the Growth screen, and fan zones removed
+
+Built on v8.1; every v8.1 change is kept.
+
+**Visit counting** (`js/track.js`, called from `js/app.js`): each step a visitor takes (home, restaurant page, search, filters and the table finder, booking form, time picked, request sent or failed, sold-out times, waitlist, Join us, My bookings, cancel, review, taps on call / map / menu, app install) is saved as one small anonymous record in the Firestore `events` collection. It holds the step, the Damascus date, page language, where the visit came from (direct, search, social, WhatsApp, campaign), phone or computer, and for some steps the restaurant, party size, days ahead or search words. No names, phone numbers, booking codes, cookies or IDs. Browsers that send Do Not Track / Global Privacy Control are not counted. Turn it all off with `TRACKING_ON = false` at the top of `js/track.js`. The privacy pages have a new "Visit counting" section.
+
+**Growth screen** (admin side menu → Growth, `js/admin-stats.js`): visits and returning visits, online requests, requests accepted and past requests never answered, seated guests, no-show and guest-cancel rates, repeat diners (counts only, worked out in the browser from phone numbers that are never shown), rating, visits and requests per day, the booking funnel, a table per restaurant (page views, form opens, requests, conversion, accepted, unanswered, no-shows, sold-out times, calls), traffic sources, campaign links, language, device, top searches and searches with no result, booking hours, waitlist and Join us. Daily numbers download for Excel. A finished day is saved once as one summary in `stats_daily`, so the screen stays cheap to open; a button clears raw records older than 90 days (the totals stay).
+
+**Campaign links:** add `?src=name` to a link (letters, digits, `_`, `-`), for example `taweltysy.com/?src=qr_askim` on a table QR code. `utm_source` / `utm_campaign` work too.
+
+**Fan zones removed** (they were for the 2026 World Cup only). Code only; no data was deleted.
+- Customer site: fan-zone venues are no longer listed, and the events picker, its texts and styles are gone. Old links to a fan zone open the home page. Old fan-zone bookings still open in My bookings, without the event name.
+- Staff portal: the Events tab and the event picker in the booking sheet are gone. Staff of an old fan zone can still update its old bookings.
+- Admin: "Kind of place" and "Category" are gone from the venue editor. An old fan-zone listing shows "Old fan zone, not shown" in the venue list and keeps its type when edited.
+- Firestore rules: guest bookings and slots can no longer carry an event. The `restaurants/{id}/matches` lists can no longer be read or changed from the site (only from the Firebase console).
+- Data you may want to clear yourself in the Firebase console, once you're sure: the fan-zone listing in `restaurants`, its `matches` sub-collection, its staff login (in `managers` and in Authentication), and its old bookings and slots. Nothing breaks if you keep them.
+
+**Firestore rules:** anyone may add a checked visit record to `events`; only the admin can read or delete them; `stats_daily` is admin-only. The v8.1 last-booking rule is kept. Tested on a local Firestore: 50 of 50 checks pass (`_firebase/tests/events.test.mjs`).
+
+**Putting v8.2 live:** upload all the files (step list under "Updating from v6 or v7" still applies), then publish `_firebase/firestore.rules`. Until the rules are published the site still works; visit records are just refused.
+
+**Cost:** each counted step is one Firestore write (about 5 to 10 per visit). The free Firebase plan allows 20,000 writes a day, roughly 2,000 visits a day. Anyone could send fake visit records (the rules only check their shape), so treat visit numbers as a guide; booking figures come from the real reservations. Firebase App Check would block most fake records.
 
 ## New in v8.1: open past midnight
 

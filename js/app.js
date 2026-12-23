@@ -13,10 +13,11 @@ import {
 } from './utils.js';
 import { fillCountrySelects } from './countries.js';
 import {
-    slotIdFor, slotDataFrom, venueSettings, computeTimeGrid, seatsByMatch, timeToIndex, indexToTime,
+    slotIdFor, slotDataFrom, venueSettings, computeTimeGrid, timeToIndex, indexToTime,
     realSlot, nightOf, currentNight, nightNote, holdsForNight
 } from './booking-core.js';
 import { STRINGS, CITY_AR } from './i18n.js';
+import { track } from './track.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 const S = STRINGS[LANG];
@@ -32,7 +33,7 @@ const state = {
     want: { date: '', time: '20:00', guests: 2 },   // what the guest is looking for
     holds: null,          // Map restaurant name → bookings on want.date (null = not known)
     // The booking form:
-    current: null, settings: null, date: '', guests: 2, time: '', hours: 0, match: null,
+    current: null, settings: null, date: '', guests: 2, time: '', hours: 0,
     profileId: null,
 };
 
@@ -70,14 +71,13 @@ const whenText = (date, time, long = true) => `${dayText(date, long)}${sep}${tim
 const L = {
     name: (r) => (LANG === 'ar' ? r.nameAr || r.name : r.name) || '',
     altName: (r) => (LANG === 'ar' ? r.name : r.nameAr) || '',
-    cuisine: (r) => (LANG === 'ar' ? r.cuisineAr || r.cuisine : r.cuisine) || (r.venueType === 'fanzone' ? t('fanZone') : t('general')),
+    cuisine: (r) => (LANG === 'ar' ? r.cuisineAr || r.cuisine : r.cuisine) || t('general'),
     location: (r) => (LANG === 'ar' ? r.locationAr || r.location : r.location) || '',
     city: (r) => { const c = r.city || 'Damascus'; return LANG === 'ar' ? (CITY_AR[c] || c) : c; },
     description: (r) => (LANG === 'ar' ? r.descriptionAr || r.description : r.description || r.descriptionAr) || '',
-    button: (r) => (LANG === 'ar' ? r.btnTextAr || r.btnText : r.btnText) || (r.venueType === 'fanzone' ? t('bookSeat') : t('reserveTable')),
+    button: (r) => (LANG === 'ar' ? r.btnTextAr || r.btnText : r.btnText) || t('reserveTable'),
 };
 const sep = LANG === 'ar' ? '، ' : ', ';
-const isFan = (r) => r.venueType === 'fanzone';
 const hoursText = (s) => t('openHours', { from: timeText(s.open), to: timeText(s.close) });
 
 // ==========================================
@@ -98,7 +98,7 @@ function showSection(id) {
     window.scrollTo(0, 0);
 }
 
-function showHome() { showSection('home-page'); setNav('home'); }
+function showHome() { showSection('home-page'); setNav('home'); track('view_home', { once: true }); }
 
 function goHome() {
     // The booking form has its own step in the browser history, so the phone's
@@ -111,6 +111,7 @@ function openManage() {
     if (history.state && history.state.book) history.replaceState(null, '', location.pathname);
     showSection('manage-page');
     setNav('manage');
+    track('view_manage', { once: true });
     renderMyBookings();
 }
 
@@ -141,6 +142,9 @@ async function loadHome() {
         snap.forEach(d => {
             const r = d.data();
             if (r.isOpen === false) return;
+            // Fan zones were for the 2026 World Cup only. Their listings stay in the
+            // database but are no longer shown; old links to them open the home page.
+            if (r.venueType === 'fanzone') return;
             r.id = d.id;
             if (!r.price) r.price = '$$';
             if (!r.city) r.city = 'Damascus';
@@ -152,7 +156,7 @@ async function loadHome() {
         renderCuisineChips();
         fillFilterSelects();
         renderList();
-        openFromAddress();
+        if (!openFromAddress()) track('view_home', { once: true });
     } catch (e) {
         console.error(e);
         $('restaurant-list-container').innerHTML = `<p class="list-empty">${esc(t('loadError'))}</p>`;
@@ -163,7 +167,7 @@ async function loadHome() {
 // time) are known. Returns true when the chosen day changed.
 function setupFinder() {
     // The place open latest decides how late the list goes, and whether last night is still on.
-    const places = state.restaurants.filter(r => !isFan(r)).map(venueSettings);
+    const places = state.restaurants.map(venueSettings);
     const latest = places.reduce((a, s) => (s.close > a.close ? s : a), { open: 12, close: 23.5, lastBefore: 0 });
     const lastIdx = Math.min(Math.max(47, Math.round((latest.close - latest.lastBefore) * 2)), 60);
     const night = currentNight(latest);
@@ -194,6 +198,7 @@ async function finderChanged() {
     state.touched = true;
     const dayChanged = state.want.date !== $('f-day').value;
     state.want = { date: $('f-day').value, time: $('f-time').value, guests: Number($('f-guests').value) };
+    track('filter');
     if (dayChanged) { state.holds = undefined; renderList(); await loadHolds(); }
     renderList();
 }
@@ -253,8 +258,7 @@ function watchHeroImage() {
 function renderCuisineChips() {
     const box = $('hero-pills');
     const seen = new Map();
-    state.restaurants.forEach(r => { if (!isFan(r) && r.cuisine && !seen.has(r.cuisine)) seen.set(r.cuisine, L.cuisine(r)); });
-    if (state.restaurants.some(isFan)) seen.set('__events', t('events'));
+    state.restaurants.forEach(r => { if (r.cuisine && !seen.has(r.cuisine)) seen.set(r.cuisine, L.cuisine(r)); });
     box.hidden = seen.size < 2;
     box.innerHTML = [['', t('all')], ...seen].map(([v, label]) =>
         `<button type="button" class="chip ${v === '' ? 'active' : ''}" data-action="filterCuisine" data-cuisine="${esc(v)}">${esc(label)}</button>`).join('');
@@ -284,6 +288,16 @@ function applyFilters() {
         matchesText(r, text) && (city === 'All' || r.city === city) &&
         (cuisine === 'All' || r.cuisine === cuisine) && (price === 'All' || r.price === price));
     renderList();
+    noteSearch(text, state.shown.length);
+}
+
+// Counts what people search for (and searches with no result), once the typing
+// stops for a moment. Only the words are kept, lower case, at most 40 letters.
+let searchTimer = null;
+function noteSearch(text, results) {
+    clearTimeout(searchTimer);
+    if (!text.trim()) return;
+    searchTimer = setTimeout(() => track('search', { query: text, results, once: true }), 1500);
 }
 
 const placeText = (r) => [L.location(r), L.city(r)].filter(Boolean).join(sep);
@@ -293,7 +307,7 @@ function renderList() {
     if (!state.shown) return;
     if (!state.shown.length) { box.innerHTML = `<p class="list-empty">${esc(t('noRestaurants'))}</p>`; return; }
     const { date, guests } = state.want;
-    const rows = state.shown.map(r => ({ r, times: isFan(r) || !state.holds ? null : nearestTimes(r) }));
+    const rows = state.shown.map(r => ({ r, times: !state.holds ? null : nearestTimes(r) }));
     // Places with a free table first (closest to the wanted time), then the rest.
     const rank = (x) => (x.times === null ? 50 : x.times.length ? Math.min(...x.times.map(g => g.far)) : 99);
     if (state.holds) rows.sort((a, b) => rank(a) - rank(b));
@@ -301,9 +315,7 @@ function renderList() {
     box.innerHTML = rows.map(({ r, times }) => {
         const id = esc(r.id);
         let foot;
-        if (isFan(r)) {
-            foot = `<button type="button" class="btn btn-dark full-row" data-action="book" data-id="${id}">${esc(L.button(r))}</button>`;
-        } else if (state.holds === undefined) {
+        if (state.holds === undefined) {
             foot = '<span class="time loading"></span>'.repeat(4);
         } else if (times === null) {
             foot = `<button type="button" class="btn btn-gold full-row" data-action="book" data-id="${id}">${esc(L.button(r))}</button>`;
@@ -339,15 +351,17 @@ function openFromAddress() {
         saveBookingId(booking);
         history.replaceState(null, '', location.pathname);
         openManage();
-        return;
+        return true;
     }
     const toBook = find(params.get('restaurant'));
-    if (toBook) { openBooking(toBook); return; }
+    if (toBook) { openBooking(toBook); return true; }
     const toShow = find(params.get('venue'));
     if (toShow) {
         history.replaceState(null, '', location.pathname);
         openProfile(toShow.id);
+        return true;
     }
+    return false;
 }
 
 // ==========================================
@@ -364,6 +378,7 @@ async function openProfile(id, { push = true } = {}) {
     document.body.classList.add('profile-open');
     document.body.style.overflow = 'hidden';
     if (push) history.pushState({ profile: id }, '', `?venue=${encodeURIComponent(r.name)}`);
+    track('view_venue', { venue: r.name, once: true });
     document.title = `${L.name(r)} · ${t('siteName')}`;
 
     // A gallery photo of the room makes a better cover than a logo.
@@ -410,7 +425,7 @@ async function openProfile(id, { push = true } = {}) {
 
 function renderProfileTimes(r) {
     const { date, guests, time } = state.want;
-    const usable = !isFan(r) && state.holds;
+    const usable = state.holds;
     show('profile-times-section', !!usable, 'block');
     if (!usable) return;
     $('profile-times-title').textContent = `${dayText(date)}${sep}${guestsText(guests)}`;
@@ -571,7 +586,6 @@ function openBooking(r, time = '') {
     state.guests = Math.min(state.want.guests, state.settings.maxParty);
     state.time = '';
     state.hours = 0;
-    state.match = null;
     state.preferred = time;
     state.allTimes = false;
 
@@ -584,18 +598,19 @@ function openBooking(r, time = '') {
     $('btn-send').textContent = t('sendBooking');
     show('step1', true, 'block');
     show('step3', false);
-    const fan = isFan(r);
-    show('day-part', !fan, 'block');
-    $('times-label').textContent = t(fan ? 'whichEvent' : 'whatTime');
+    show('day-part', true, 'block');
+    $('times-label').textContent = t('whatTime');
     renderSizes();
-    if (fan) loadMatchCards(); else { renderDays(); updateTimeSlots(); }
+    renderDays();
+    updateTimeSlots();
     updateSummary();
     showSection('booking-page');
     setNav('');
+    track('booking_open', { venue: r.name, once: true });
 }
 
 function renderSizes() {
-    const max = Math.min(state.settings.maxParty, state.match ? state.match.left : 99);
+    const max = state.settings.maxParty;
     const quick = Math.min(6, max);
     let html = '';
     for (let n = 1; n <= quick; n++) {
@@ -613,7 +628,8 @@ function pickSize(n) {
     if (!n) return;
     state.guests = n;
     renderSizes();
-    if (!isFan(state.current)) { state.preferred = state.time || state.preferred; updateTimeSlots(); }
+    state.preferred = state.time || state.preferred;
+    updateTimeSlots();
     updateSummary();
 }
 
@@ -694,6 +710,11 @@ async function updateTimeSlots() {
         if (!grid) return gridMessage(`${t('dayPaused')} ${t('pickAnotherDay')}`, 'error');
         const open = grid.filter(g => g.state !== 'past');
         if (!open.length) return gridMessage(t('noTimesLeft'));
+        // Demand we couldn't serve: every remaining time is full or blocked.
+        track('slots_check', { venue: state.current.name, persons: state.guests, date: state.date, once: true });
+        if (!open.some(g => g.state === 'ok' || g.state === 'short')) {
+            track('slots_full', { venue: state.current.name, persons: state.guests, date: state.date });
+        }
         // A long day starts with the times around the one the guest wants.
         const target = timeToIndex(state.preferred || state.want.time);
         const far = (g) => Math.abs(timeToIndex(g.time) - target);
@@ -721,61 +742,15 @@ function selectSlot(el) {
     state.preferred = state.time;
     state.hours = Number(el.dataset.hours) || state.settings.duration;
     updateSummary();
-}
-
-// ── EVENTS (fan zones) ──
-async function loadMatchCards() {
-    const r = state.current;
-    gridMessage(t('loadingMatches'));
-    try {
-        const [snap, holds] = await Promise.all([getDocs(collection(db, 'restaurants', r.id, 'matches')), readSlots([['restaurant', r.name]])]);
-        if (state.current !== r) return;
-        const today = damascusDateStr(), now = damascusMinutes();
-        const taken = seatsByMatch(holds);
-        const upcoming = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => {
-            if (m.date !== today) return m.date > today;
-            const [h, min] = String(m.time).split(':').map(Number);
-            return h * 60 + (min || 0) > now;
-        }).sort((a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date)));
-        if (!upcoming.length) return gridMessage(t('noUpcomingMatches'));
-        $('time-grid').innerHTML = upcoming.map(m => {
-            const capacity = Number(m.capacity) || 0;
-            const left = capacity - (taken[m.id] || 0);
-            const title = `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
-            const info = `<span><b>${esc(title)}</b><span>${esc(dayText(m.date))}${sep}${esc(timeText(m.time))}</span></span>`;
-            if (left <= 0) {
-                return `<div class="event">${info}<button type="button" class="btn btn-quiet" data-action="waitlistMatch" data-date="${esc(m.date)}" data-time="${esc(m.time)}">${esc(t('joinWaitlist'))}</button></div>`;
-            }
-            const low = left / (capacity || 1) <= 0.2;
-            return `<button type="button" class="event" data-action="selectMatch" aria-pressed="false" data-id="${esc(m.id)}" data-title="${esc(title)}" data-date="${esc(m.date)}" data-time="${esc(m.time)}" data-left="${left}">${info}<span class="left ${low ? 'low' : ''}">${esc(low ? t('onlyLeft', { n: left }) : t('available'))}</span></button>`;
-        }).join('');
-    } catch (e) {
-        console.error(e);
-        gridMessage(t('networkError'), 'error');
-    }
-}
-
-function selectMatch(el) {
-    document.querySelectorAll('button.event').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-pressed', 'false'); });
-    el.classList.add('selected');
-    el.setAttribute('aria-pressed', 'true');
-    state.match = { id: el.dataset.id, name: el.dataset.title, left: Number(el.dataset.left) || 1 };
-    state.date = el.dataset.date;
-    state.time = el.dataset.time;
-    state.hours = 3;
-    const max = Math.min(state.match.left, state.settings.maxParty);
-    if (state.guests > max) { state.guests = max; notify(t('onlyLeft', { n: max })); }
-    renderSizes();
-    updateSummary();
+    track('slot_pick', { venue: state.current.name, once: true });
 }
 
 const hoursLabel = (h) => (h === 1 ? t('oneHour') : h === 2 && S.twoHours ? S.twoHours : t('nHours', { n: h }));
 
 function summaryHtml() {
-    const { time, date, guests, match, hours } = state;
-    if (!time) return `${esc(guestsText(guests))}${isFan(state.current) ? '' : sep + esc(dayText(date, true))}<span>${esc(t(isFan(state.current) ? 'pickMatch' : 'pickTime'))}</span>`;
+    const { time, date, guests, hours } = state;
+    if (!time) return `${esc(guestsText(guests))}${sep}${esc(dayText(date, true))}<span>${esc(t('pickTime'))}</span>`;
     const line = `${esc(whenText(date, time))}${sep}${esc(guestsText(guests))}`;
-    if (match) return `${line}<span>${esc(match.name)}</span>`;
     // A booking close to closing time doesn't promise a table after closing.
     const end = Math.min(timeToIndex(time) + Math.round(hours * 2), Math.round(state.settings.close * 2));
     return end > timeToIndex(time) ? `${line}<span>${esc(t('until', { time: timeText(indexToTime(end)) }))}</span>` : line;
@@ -797,8 +772,7 @@ const phoneProblem = (p) => t(p.reason === 'syria' ? 'badSyrianPhone' : 'badPhon
 
 async function submitBooking() {
     const r = state.current;
-    const fan = isFan(r);
-    if (!state.time) return complain('times-label', t(fan ? 'pickMatch' : 'pickTime'));
+    if (!state.time) return complain('times-label', t('pickTime'));
     const name = $('name').value.trim();
     if (!name) return complain('name', t('enterName'));
     const phone = checkPhone($('phone-code').value, $('phone').value);
@@ -810,16 +784,14 @@ async function submitBooking() {
     const ready = () => { btn.disabled = false; btn.textContent = t('sendBooking'); };
     try {
         // Someone may have taken the last table while the form was being filled in.
-        if (!fan) {
-            const grid = await freshGrid();
-            const g = grid && grid.find(x => x.time === state.time);
-            if (!g || (g.state !== 'ok' && g.state !== 'short')) {
-                ready();
-                await updateTimeSlots();
-                return complain('times-label', t('justTaken'));
-            }
-            if (g.hours < state.hours) { state.hours = g.hours; updateSummary(); }
+        const grid = await freshGrid();
+        const g = grid && grid.find(x => x.time === state.time);
+        if (!g || (g.state !== 'ok' && g.state !== 'short')) {
+            ready();
+            await updateTimeSlots();
+            return complain('times-label', t('justTaken'));
         }
+        if (g.hours < state.hours) { state.hours = g.hours; updateSummary(); }
         const resRef = doc(collection(db, 'reservations'));   // id made here, used as the private booking code
         const booking = {
             restaurant: r.name,
@@ -834,11 +806,6 @@ async function submitBooking() {
         };
         const note = $('note').value.trim().slice(0, 300);
         if (note) booking.note = note;
-        if (state.match) {
-            booking.matchId = state.match.id;
-            booking.matchName = state.match.name.slice(0, 120);
-            booking.venueType = 'fanzone';
-        }
         const slotId = await slotIdFor(resRef.id);
         booking.slotId = slotId;
         const batch = writeBatch(db);
@@ -847,10 +814,11 @@ async function submitBooking() {
         await batch.commit();
 
         saveBookingId(resRef.id);
+        track('booking_done', { venue: r.name, persons: booking.persons, date: booking.date });
         $('booking-link').value = bookingLink(resRef.id);
         $('booking-code').textContent = resRef.id;
         $('copy-link-btn').textContent = t('copy');
-        $('done-sum').innerHTML = `${esc(L.name(r))}<br>${esc(whenText(state.date, state.time))}${sep}${esc(guestsText(state.guests))}${state.match ? `<br>${esc(state.match.name)}` : ''}`;
+        $('done-sum').innerHTML = `${esc(L.name(r))}<br>${esc(whenText(state.date, state.time))}${sep}${esc(guestsText(state.guests))}`;
         show('step1', false);
         show('step3', true, 'block');
         window.scrollTo(0, 0);
@@ -858,6 +826,7 @@ async function submitBooking() {
         loadHolds().then(renderList);
     } catch (e) {
         console.error(e);
+        track('booking_fail', { venue: r.name });
         notify(t('bookingFailed'));
         ready();
     }
@@ -931,7 +900,6 @@ async function renderMyBookings() {
             return `
             <article class="ticket">
                 <div class="ticket-top"><h3>${esc(title)}</h3><span class="status ${cls}">${esc(status)}</span></div>
-                ${d.matchName ? `<p>${esc(d.matchName)}</p>` : ''}
                 <p>${esc(whenText(night.date, night.time))}</p>
                 <p class="muted">${esc(guestsText(d.persons))}</p>
                 <div class="ticket-actions">${action}<button type="button" class="link" data-action="forgetBooking" data-id="${id}">${esc(t('removeFromDevice'))}</button></div>
@@ -951,6 +919,7 @@ async function cancelBooking(id) {
     if (!confirm(t('confirmCancel'))) return;
     try {
         await updateDoc(doc(db, 'reservations', id), { archived: true, cancelledBy: 'guest', cancelledAt: serverTimestamp() });
+        track('cancel_done');
         notify(t('cancelled'));
     } catch (e) {
         console.error(e);
@@ -988,6 +957,7 @@ async function submitReview() {
             reviewText: $('review-text').value.trim().slice(0, 500),
             reviewDate: serverTimestamp(),
         });
+        track('review_done');
         notify(t('thanksReview'));
         closeReview();
         renderMyBookings();
@@ -1015,6 +985,7 @@ function openWaitlist(date, time, persons, hours) {
     btn.disabled = false;
     btn.textContent = t('addToWaitlist');
     openModal('waitlist-modal');
+    track('waitlist_open', { venue: r.name, persons, date, once: true });
 }
 
 async function submitWaitlist() {
@@ -1040,6 +1011,7 @@ async function submitWaitlist() {
         });
         show('wl-form', false);
         show('wl-success', true, 'block');
+        track('waitlist_done', { venue: state.current.name, persons: w.persons, date: w.date });
     } catch (e) {
         console.error(e);
         notify(t('waitlistFailed'));
@@ -1063,6 +1035,7 @@ function openJoinUs() {
     btn.textContent = t('sendRequest');
     btn.disabled = false;
     openModal('join-modal');
+    track('join_open', { once: true });
 }
 
 async function submitJoinRequest() {
@@ -1088,6 +1061,7 @@ async function submitJoinRequest() {
         });
         show('join-form', false);
         show('join-success', true, 'block');
+        track('join_done');
     } catch (e) {
         console.error(e);
         notify(t('requestFailed'));
@@ -1100,6 +1074,7 @@ async function submitJoinRequest() {
 // WIRING
 // ==========================================
 const byId = (el) => state.restaurants.find(r => r.id === el.dataset.id);
+const currentProfileName = () => (state.restaurants.find(r => r.id === state.profileId) || {}).name || '';
 const toList = () => $('home-title').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
 bindActions({
@@ -1114,16 +1089,17 @@ bindActions({
     filterCuisine: (el) => {
         document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === el));
         const c = el.dataset.cuisine;
-        state.shown = state.restaurants.filter(r => c === '' || (c === '__events' ? isFan(r) : r.cuisine === c && !isFan(r)));
+        state.shown = state.restaurants.filter(r => c === '' || r.cuisine === c);
         renderList();
+        track('filter');
     },
     openProfile: (el, e) => { e.preventDefault(); openProfile(el.dataset.id); },
     closeProfile,
     book: (el) => { const r = byId(el); if (r) openBooking(r, el.dataset.time || ''); },
-    toMenu: () => $('profile-menu-section').scrollIntoView({ behavior: 'smooth' }),
+    toMenu: () => { track('menu_open', { venue: currentProfileName(), once: true }); $('profile-menu-section').scrollIntoView({ behavior: 'smooth' }); },
     thumb: (el) => openImgViewer(state.profilePhotos, Number(el.dataset.index)),
     heroPhoto: () => { if (state.profilePhotos?.length) openImgViewer(state.profilePhotos, 0); },
-    menuImg: (el) => openImgViewer(state.menuPhotos, Number(el.dataset.index)),
+    menuImg: (el) => { track('menu_open', { venue: currentProfileName(), once: true }); openImgViewer(state.menuPhotos, Number(el.dataset.index)); },
     closeImgViewer,
     viewerPrev: () => viewerNav(-1),
     viewerNext: () => viewerNav(1),
@@ -1131,14 +1107,13 @@ bindActions({
     pickDay: (el) => pickDay(el.dataset.date),
     allTimes: () => { state.allTimes = true; state.preferred = state.time || state.preferred; updateTimeSlots(); },
     selectSlot,
-    selectMatch,
     waitlistSlot: (el) => openWaitlist(state.date, el.dataset.time, state.guests, Number(el.dataset.hours) || 2),
-    waitlistMatch: (el) => openWaitlist(el.dataset.date, el.dataset.time, state.guests, 3),
     closeWaitlist: () => closeModal('waitlist-modal'),
     submitWaitlist,
     submitBooking,
     copyLink: async () => {
         const input = $('booking-link');
+        track('link_copy');
         try { await navigator.clipboard.writeText(input.value); $('copy-link-btn').textContent = t('copied'); }
         catch { input.select(); }
     },
@@ -1156,10 +1131,23 @@ bindActions({
 ['f-day', 'f-time', 'f-guests'].forEach(id => $(id).addEventListener('change', finderChanged));
 $('search-input').addEventListener('input', applyFilters);
 $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { closeModal('search-modal'); toList(); } });
-['filter-city', 'filter-cuisine', 'filter-price'].forEach(id => $(id).addEventListener('change', applyFilters));
+['filter-city', 'filter-cuisine', 'filter-price'].forEach(id => $(id).addEventListener('change', () => { applyFilters(); track('filter'); }));
 $('date').addEventListener('change', () => pickDay($('date').value));
 $('sizes').addEventListener('change', (e) => { if (e.target.id === 'size-more') pickSize(Number(e.target.value)); });
 $('booking-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addBookingFromInput(); });
+
+// Counting taps on a restaurant's phone, map and menu links (they leave the site,
+// so bindActions doesn't see them).
+document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('#profile-overlay a[href]');
+    if (!a) return;
+    const venue = currentProfileName();
+    const href = a.getAttribute('href') || '';
+    if (href.startsWith('tel:')) track('call_click', { venue, once: true });
+    else if (a.closest('#profile-menu-images')) track('menu_open', { venue, once: true });
+    else if (a.closest('#profile-quick')) track('map_click', { venue, once: true });
+}, true);
+window.addEventListener('appinstalled', () => track('app_install'));
 
 fillCountrySelects(LANG);
 setupViewer();

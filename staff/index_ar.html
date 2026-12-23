@@ -93,7 +93,6 @@
                     <div class="chips" id="venue-tabs">
                         <button type="button" class="chip active" data-action="venueTab" data-tab="blocks">أوقات الحجز</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="page">صفحة المطعم</button>
-                        <button type="button" class="chip" data-action="venueTab" data-tab="events" id="tab-events" hidden>الفعاليات</button>
                         <button type="button" class="chip" data-action="venueTab" data-tab="account">الحساب</button>
                     </div>
 
@@ -138,23 +137,6 @@
                         <div class="save-bar"><button type="button" class="btn btn-gold" id="btn-save-profile" data-action="saveProfile">احفظ الصفحة</button></div>
                     </div>
 
-                    <div id="venue-events" hidden>
-                        <div class="card-box"><h2>الفعاليات القادمة</h2><div id="events-list"></div></div>
-                        <div class="card-box">
-                            <h2 style="margin-bottom:14px;">أضف فعالية</h2>
-                            <div class="field"><label for="ev-type">النوع</label><select id="ev-type" class="input"><option value="sport">مباراة رياضية</option><option value="cinema">سينما أو عرض</option><option value="concert">حفل موسيقي</option><option value="other">فعالية أخرى</option></select></div>
-                            <div class="two">
-                                <div class="field"><label for="ev-team1" id="label-team1">الفريق الأول</label><input type="text" id="ev-team1" class="input" maxlength="60"></div>
-                                <div class="field"><label for="ev-team2" id="label-team2">الفريق الثاني</label><input type="text" id="ev-team2" class="input" maxlength="60"></div>
-                                <div class="field"><label for="ev-date">التاريخ</label><input type="date" id="ev-date" class="input"></div>
-                                <div class="field"><label for="ev-time">وقت البدء</label><input type="time" id="ev-time" class="input"></div>
-                                <div class="field"><label for="ev-emoji">الأيقونة</label><select id="ev-emoji" class="input"><option value="⚽">⚽ كرة القدم</option><option value="🏀">🏀 كرة السلة</option><option value="🎾">🎾 تنس</option><option value="🏉">🏉 رغبي</option><option value="🎬">🎬 سينما</option><option value="🎵">🎵 حفل موسيقي</option><option value="🎮">🎮 ألعاب</option><option value="🎭">🎭 مسرح</option><option value="🏆">🏆 أخرى</option></select></div>
-                                <div class="field"><label for="ev-capacity">المقاعد</label><input type="number" id="ev-capacity" class="input" min="1" inputmode="numeric"></div>
-                            </div>
-                            <button type="button" class="btn btn-gold" data-action="addEvent">أضف الفعالية</button>
-                        </div>
-                    </div>
-
                     <div id="venue-account" hidden>
                         <div class="card-box">
                             <h2>الحساب</h2>
@@ -176,7 +158,6 @@
             <h2 id="modal-title" style="margin-bottom:16px;"></h2>
             <label class="check" id="m-now-row"><input type="checkbox" id="m-now">وصلوا الآن، أجلسهم</label>
             <div class="field"><label for="m-guests">الضيوف</label><div class="qty" dir="ltr"><button type="button" data-action="qty" data-n="-1" aria-label="أقل">−</button><input type="number" id="m-guests" class="input" min="1" max="50" inputmode="numeric"><button type="button" data-action="qty" data-n="1" aria-label="أكثر">+</button></div></div>
-            <div class="field" id="m-match-row"><label for="m-match">الفعالية</label><select id="m-match" class="input"></select></div>
             <div class="two" id="m-when"><div class="field"><label for="m-date">التاريخ</label><input type="date" id="m-date" class="input"></div><div class="field"><label for="m-time">الوقت</label><select id="m-time" class="input"></select></div></div>
             <div class="field"><label for="m-name">اسم الضيف <span class="opt">(اختياري)</span></label><input type="text" id="m-name" class="input" placeholder="زبون حاضر" maxlength="80"></div>
             <div class="two"><div class="field"><label for="m-phone">الهاتف <span class="opt">(اختياري)</span></label><input type="tel" id="m-phone" class="input" dir="ltr" placeholder="0912 345 678" inputmode="tel"></div>

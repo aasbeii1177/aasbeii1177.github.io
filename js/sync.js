@@ -7,7 +7,8 @@ import { slotIdFor, slotDataFrom } from './booking-core.js';
 import { damascusDateStr, addDays } from './time.js';
 
 // A short fingerprint of what the slot should say, stored on the reservation so
-// unchanged bookings are skipped next time.
+// unchanged bookings are skipped next time. (matchId is always empty now that fan
+// zones are gone; it stays in the fingerprint so saved fingerprints still match.)
 const signature = (slot) => [slot.restaurant, slot.date, slot.time, slot.duration, slot.persons, slot.status, slot.archived, slot.matchId || ''].join('|');
 
 export const firstNameOf = (name) => String(name || '').trim().split(' ')[0];

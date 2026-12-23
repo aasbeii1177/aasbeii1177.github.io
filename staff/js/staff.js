@@ -62,8 +62,6 @@ function dayText(date, opts = { weekday: 'long', day: 'numeric', month: 'long' }
     return formatDate(date, LANG, opts);
 }
 const toMinutes = (time) => { const [h, m] = String(time).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-const isFan = () => !!(st.res && st.res.venueType === 'fanzone');
-const eventTitle = (m) => `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
 const byWhen = (a, b) => (a.date === b.date ? toMinutes(a.time) - toMinutes(b.time) : String(a.date).localeCompare(String(b.date)));
 
 // Phone numbers are kept as digits with the country code. 0912… typed by staff
@@ -175,7 +173,6 @@ onAuthStateChanged(auth, async (user) => {
         await loadResDoc();
         st.restaurantAr = (st.res && st.res.nameAr) || st.restaurant;
         $('manager-title').textContent = LANG === 'ar' ? st.restaurantAr : st.restaurant;
-        $('tab-events').hidden = !isFan();
         showPaused();
         $('login-view').hidden = true;
         $('dashboard-view').hidden = false;
@@ -388,7 +385,7 @@ function card(b, { showStatus = false } = {}) {
 
     // Is there room? Shown while deciding on a request.
     let room = '';
-    if (b.status === 'Pending' && !off && !isFan() && st.set) {
+    if (b.status === 'Pending' && !off && st.set) {
         const n = seatsDuring(b), over = n + (parseInt(b.persons, 10) || 0) > st.set.capacity;
         room = `<p class="${over ? 'warn' : ''}">${esc(t(over ? 'over' : 'room', { n, max: st.set.capacity }))}</p>`;
     }
@@ -397,7 +394,7 @@ function card(b, { showStatus = false } = {}) {
     let main = '';
     if (!off) {
         if (b.status === 'Pending') main = btn('btn-gold big', 'Accepted', t('accept')) + btn('btn-quiet', 'Declined', t('decline'));
-        else if (b.status === 'Accepted' && b.date === today) main = btn('btn-dark big', 'Seated', t(isFan() ? 'checkIn' : 'seat')) + btn('btn-quiet', 'No-Show', t('noShow'));
+        else if (b.status === 'Accepted' && b.date === today) main = btn('btn-dark big', 'Seated', t('seat')) + btn('btn-quiet', 'No-Show', t('noShow'));
         else if (b.status === 'Accepted' && b.date < today) main = btn('btn-quiet', 'Finished', t('came')) + btn('btn-quiet', 'No-Show', t('noShow'));
         else if (b.status === 'Seated') main = btn('btn-dark big', 'Finished', t('finish'));
     }
@@ -419,7 +416,6 @@ function card(b, { showStatus = false } = {}) {
     <article class="bk ${off ? 'dim' : ''}">
         <div class="bk-top"><h3>${esc(nameOf(b))}</h3><div class="bk-time">${esc(timeText(b.time))}${when ? `<small>${esc(when)}</small>` : ''}</div></div>
         <p class="strong">${esc(guestsText(b.persons))}${hasPhone(b) ? `${sep}<span dir="ltr">${esc(b.phone)}</span>` : ''}</p>
-        ${b.matchName ? `<p class="strong">${esc(b.matchName)}</p>` : ''}
         ${from && showStatus ? `<p>${esc(from)}</p>` : ''}
         ${room}
         ${tags.length ? `<div class="tags">${tags.map(([l, c]) => `<span class="tag ${c}">${esc(l)}</span>`).join('')}</div>` : ''}
@@ -454,7 +450,7 @@ function renderCalendar() {
     let items;
     if (q) {
         const qd = digitsOnly(q).replace(/^0+/, '');
-        items = st.bookings.filter(b => [b.name, b.phone, b.matchName, b.note].some(v => String(v || '').toLowerCase().includes(q)) || (qd.length >= 4 && digitsOnly(b.phone).includes(qd)));
+        items = st.bookings.filter(b => [b.name, b.phone, b.note].some(v => String(v || '').toLowerCase().includes(q)) || (qd.length >= 4 && digitsOnly(b.phone).includes(qd)));
     } else if (st.calMode === 'past') items = live.filter(b => b.date < today);
     else if (st.calMode === 'cancelled') items = st.bookings.filter(b => b.archived || b.status === 'Declined');
     else items = live.filter(b => (st.calDay ? b.date === st.calDay : b.date >= today));
@@ -529,19 +525,16 @@ async function archive(id) {
 // ── NEW / EDIT BOOKING ──
 let editing = null;
 let lastFocus = null;
-let events = [];
 
 async function openSheet(id) {
     const b = id ? findBooking(id) : null;
     editing = b ? b.id : null;
-    const fan = isFan();
     $('modal-title').textContent = t(b ? 'editBooking' : 'newBooking');
     $('m-save').textContent = t('saveBooking');
     $('m-save').disabled = false;
-    $('m-match-row').hidden = !fan;
-    $('m-when').hidden = fan;
-    $('m-duration-row').hidden = fan;
-    $('m-now-row').hidden = !!b || fan;
+    $('m-when').hidden = false;
+    $('m-duration-row').hidden = false;
+    $('m-now-row').hidden = !!b;
     $('m-now').checked = false;
     $('m-name').value = b ? b.name || '' : '';
     $('m-phone').value = b && hasPhone(b) ? b.phone : '';
@@ -555,14 +548,6 @@ async function openSheet(id) {
     $('booking-modal').scrollTop = 0;
     document.body.classList.add('modal-open');
     updateHint();
-    if (fan) {
-        $('m-match').innerHTML = `<option value="">${esc(t('loading'))}</option>`;
-        try { await loadEvents(); } catch (e) { failed(e); }
-        const today = tonight();
-        $('m-match').innerHTML = `<option value="">${esc(t('chooseEvent'))}</option>` + events.filter(m => m.date >= today || (b && b.matchId === m.id))
-            .map(m => `<option value="${esc(m.id)}">${esc(`${eventTitle(m)}${sep}${dayText(m.date, { day: 'numeric', month: 'short' })}${sep}${timeText(m.time)}`)}</option>`).join('');
-        if (b && b.matchId) $('m-match').value = b.matchId;
-    }
 }
 function closeSheet() {
     $('booking-modal').style.display = 'none';
@@ -591,7 +576,7 @@ function fillTimes(selected = '') {
 
 function seatNowChanged() {
     const now = $('m-now').checked;
-    $('m-when').hidden = now || isFan();
+    $('m-when').hidden = now;
     if (now) { $('m-date').value = tonight(); fillTimes(indexToTime(Math.floor(nowMinutes() / 30))); }
     updateHint();
 }
@@ -599,7 +584,7 @@ function seatNowChanged() {
 function updateHint() {
     const el = $('m-hint');
     const persons = parseInt($('m-guests').value, 10) || 0;
-    if (isFan() || !st.set || !$('m-date').value) { el.textContent = ''; return; }
+    if (!st.set || !$('m-date').value) { el.textContent = ''; return; }
     const n = seatsDuring({ id: editing, date: $('m-date').value, time: $('m-time').value, duration: $('m-duration').value });
     const over = n + persons > st.set.capacity;
     el.textContent = t(over ? 'over' : 'room', { n, max: st.set.capacity });
@@ -613,15 +598,9 @@ async function saveBooking() {
     const phone = normalPhone(typed);
     if (typed && (phone.length < 7 || phone.length > 16)) return notify(t('badPhone'));
     const data = { name: $('m-name').value.trim() || t('walkIn'), phone: phone || 'N/A', persons };
-    if (isFan()) {
-        const m = events.find(x => x.id === $('m-match').value);
-        if (!m) return notify(t('pickEvent'));
-        Object.assign(data, { date: m.date, time: m.time, duration: 3, matchId: m.id, matchName: eventTitle(m) });
-    } else {
-        Object.assign(data, { date: $('m-date').value, time: $('m-time').value, duration: Math.max(0.5, Math.min(8, Number($('m-duration').value) || 3)) });
-        if (!data.date || !data.time) return notify(t('needDate'));
-        Object.assign(data, realSlot(data.date, data.time));
-    }
+    Object.assign(data, { date: $('m-date').value, time: $('m-time').value, duration: Math.max(0.5, Math.min(8, Number($('m-duration').value) || 3)) });
+    if (!data.date || !data.time) return notify(t('needDate'));
+    Object.assign(data, realSlot(data.date, data.time));
     const btn = $('m-save');
     btn.disabled = true;
     btn.textContent = t('saving');
@@ -630,7 +609,7 @@ async function saveBooking() {
         else {
             await addDoc(collection(db, 'reservations'), {
                 ...data, restaurant: st.restaurant, status: $('m-now').checked ? 'Seated' : 'Accepted', source: 'Manager', lang: LANG,
-                ...(isFan() ? { venueType: 'fanzone' } : {}), createdAt: serverTimestamp(),
+                createdAt: serverTimestamp(),
             });
             if (st.view === 'tonight') { st.tab = $('m-now').checked ? 'seated' : 'arriving'; renderToday(); }
         }
@@ -658,13 +637,12 @@ async function setVenueTab(tab) {
     document.querySelectorAll('#venue-tabs .chip').forEach(c => c.classList.toggle('active', c.dataset.tab === tab));
     const bar = $('venue-tabs'), chip = bar.querySelector('.active');
     bar.scrollLeft += chip.getBoundingClientRect().left + chip.offsetWidth / 2 - bar.getBoundingClientRect().left - bar.clientWidth / 2;
-    ['blocks', 'page', 'events', 'account'].forEach(k => { $(`venue-${k}`).hidden = k !== tab; });
+    ['blocks', 'page', 'account'].forEach(k => { $(`venue-${k}`).hidden = k !== tab; });
     if (tab === 'account') return;
     try { await loadResDoc(); } catch (e) { return failed(e); }
     if (!st.res) return notify(t('notLoaded'));
     if (tab === 'blocks') { $('block-date').min = tonight(); renderBlocks(); renderSlotGrid(); fillLast(); }
     if (tab === 'page' && !st.pageFilled) { fillPage(); st.pageFilled = true; }   // keeps unsaved typing when switching tabs
-    if (tab === 'events') renderEvents();
 }
 
 // ── LAST ONLINE BOOKING ──
@@ -865,48 +843,6 @@ async function saveProfile() {
     } catch (e) { failed(e); } finally { btn.disabled = false; btn.textContent = t('savePage'); }
 }
 
-// ── EVENTS (fan zones) ──
-async function loadEvents() {
-    const snap = await getDocs(collection(db, 'restaurants', st.resId, 'matches'));
-    events = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort(byWhen);
-}
-async function renderEvents() {
-    const box = $('events-list');
-    box.innerHTML = `<p class="hint">${esc(t('loading'))}</p>`;
-    try { await loadEvents(); } catch (e) { box.innerHTML = ''; return failed(e); }
-    const today = tonight();
-    const taken = {};
-    st.bookings.forEach(b => { if (b.matchId && !b.archived && ['Pending', 'Accepted', 'Seated'].includes(b.status)) taken[b.matchId] = (taken[b.matchId] || 0) + (parseInt(b.persons, 10) || 1); });
-    const list = [...events.filter(m => m.date >= today), ...events.filter(m => m.date < today).reverse()];
-    box.innerHTML = list.map(m => `<div class="row" ${m.date < today ? 'style="opacity:0.65;"' : ''}><div><b>${esc(eventTitle(m))}</b>
-        <span>${esc([dayText(m.date, { weekday: 'short', day: 'numeric', month: 'short' }), timeText(m.time), m.date < today ? t('pastEvent') : t('spots', { n: `${taken[m.id] || 0}/${m.capacity}` })].join(sep))}</span></div>
-        <button type="button" class="btn btn-quiet" data-action="deleteEvent" data-id="${esc(m.id)}">${esc(t('remove'))}</button></div>`).join('') || `<p class="hint">${esc(t('noEvents'))}</p>`;
-}
-function eventForm() {
-    const [l1, l2, emoji] = { sport: ['team1', 'team2', '⚽'], cinema: ['movie', 'subtitle', '🎬'], concert: ['artist', 'eventTitle', '🎵'], other: ['eventName', 'subtitle', '🏆'] }[$('ev-type').value];
-    $('label-team1').textContent = t(l1);
-    $('label-team2').textContent = t(l2);
-    $('ev-emoji').value = emoji;
-}
-async function addEvent() {
-    const m = {
-        team1: $('ev-team1').value.trim(), team2: $('ev-team2').value.trim(), date: $('ev-date').value, time: $('ev-time').value,
-        emoji: $('ev-emoji').value, capacity: parseInt($('ev-capacity').value, 10), eventType: $('ev-type').value,
-    };
-    if (!m.team1 || !m.date || !m.time || !(m.capacity > 0)) return notify(t('fillAll'));
-    if (!st.resId) return notify(t('notLoaded'));
-    try {
-        await addDoc(collection(db, 'restaurants', st.resId, 'matches'), { ...m, createdAt: serverTimestamp() });
-        ['ev-team1', 'ev-team2', 'ev-date', 'ev-time', 'ev-capacity'].forEach(id => { $(id).value = ''; });
-        notify(t('eventAdded', { name: eventTitle(m) }));
-        renderEvents();
-    } catch (e) { failed(e); }
-}
-async function deleteEvent(id) {
-    if (!confirm(t('removeEvent'))) return;
-    try { await deleteDoc(doc(db, 'restaurants', st.resId, 'matches', id)); renderEvents(); } catch (e) { failed(e); }
-}
-
 // ── WAITLIST ──
 function renderWaitlist() {
     let html = '', last = '';
@@ -991,8 +927,6 @@ bindActions({
     addMenuUrl: () => addUrl('menu-url', st.menuImages),
     removePhoto: (el) => { (el.dataset.list === 'gallery' ? st.gallery : st.menuImages).splice(Number(el.dataset.index), 1); renderPhotos(); },
     saveProfile,
-    addEvent,
-    deleteEvent: (el) => deleteEvent(el.dataset.id),
     waitBook: (el) => waitBook(el.dataset.id),
     waitMessage: (el) => waitMessage(el.dataset.id),
     waitRemove: (el) => waitRemove(el.dataset.id),
@@ -1002,7 +936,6 @@ $('login-view').addEventListener('submit', login);
 $('booking-search').addEventListener('input', renderCalendar);
 $('cal-date').addEventListener('change', () => { st.calDay = $('cal-date').value; renderCalendar(); });
 $('block-date').addEventListener('change', () => { st.blockSlots.clear(); renderSlotGrid(); });
-$('ev-type').addEventListener('change', eventForm);
 $('gallery-file').addEventListener('change', (e) => uploadTo('gallery', e.target, 'gallery-btn', 800, 0.8, 1, st.gallery));
 $('menu-file').addEventListener('change', (e) => uploadTo('menu', e.target, 'menu-btn', 1200, 0.85, null, st.menuImages));
 $('m-now').addEventListener('change', seatNowChanged);

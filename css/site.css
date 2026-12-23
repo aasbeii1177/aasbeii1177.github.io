@@ -128,14 +128,6 @@ select.pick option { color: var(--charcoal); background: #fff; }
 .grid-msg { grid-column: 1 / -1; padding: 18px; text-align: center; font-size: 15px; color: var(--text-muted); background: var(--surface); border-radius: var(--r-m); }
 .grid-msg.error { color: var(--red); font-weight: 600; }
 .grid-hint { grid-column: 1 / -1; font-size: 14px; color: var(--text-muted); }
-.event { grid-column: 1 / -1; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: var(--r-m); background: var(--surface); text-align: start; }
-.event b { display: block; font-size: 17px; font-weight: 600; }
-.event span { font-size: 14px; color: var(--text-muted); }
-.event .left { font-weight: 600; white-space: nowrap; color: var(--green); }
-.event .left.low { color: #8A4B00; }
-.event.selected { background: var(--charcoal); color: #fff; }
-.event.selected span, .event.selected .left { color: #E8DFC9; }
-.event .btn { width: auto; min-height: 44px; font-size: 15px; padding: 4px 16px; }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; min-width: 0; }
 .field label { font-size: 15px; font-weight: 600; }
@@ -274,7 +266,6 @@ body.modal-open { overflow: hidden; }
     .time:not(.selected):not(.wait):not(.more):not(.off):hover { background: #FFE6B3; }
     .pick:not(.selected):not(:disabled):hover { background: #fff8e8; }
     .time-grid .time:not(.selected):not(.wait):not(.more):not(.off):hover { background: #fff8e8; }
-    button.event:not(.selected):hover { background: #fff8e8; }
     .quick > *:hover { background: #fff8e8; }
 }
 
