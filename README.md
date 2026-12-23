@@ -7,8 +7,8 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 | Path | What it is |
 |---|---|
 | `index.html`, `index_ar.html` | Customer site, English and Arabic (same layout, same code) |
-| `css/customer-en.css`, `css/customer-ar.css`, `css/shared.css` | Customer styles |
-| `js/app.js` | Customer app: home list, restaurant page, booking, My Bookings, waitlist, Join Us |
+| `css/site.css` | Customer styles, one file for both languages |
+| `js/app.js` | Customer app: table finder, restaurant page, one-screen booking, events, My bookings, waitlist, Join us |
 | `js/i18n.js` | Every customer-facing text in English and Arabic |
 | `js/booking-core.js` | Opening hours, time slots, party size and seat counting (shared by site and staff) |
 | `js/sync.js` | Keeps the public availability list and published reviews up to date (used by staff and admin) |
@@ -21,7 +21,7 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 | `staff/` | Restaurant staff portal (`staff/js/staff.js`, `staff/js/i18n.js`, `staff/css/`, its own `sw.js`) |
 | `admin.html`, `js/admin.js`, `css/admin.css` | Admin panel |
 | `privacy.html`, `privacy_ar.html` | Short privacy note |
-| `img/` | Hero image, sharing image, app icons, placeholder |
+| `img/` | Logo (transparent), hero image (laptops), sharing image, app icons, default venue drawing |
 | `robots.txt`, `sitemap.xml` | Search engines (admin, staff and design pages are hidden) |
 | `_firebase/` | `firestore.rules`, `storage.rules`, `firebase.json`. GitHub Pages does not publish this folder |
 | `CNAME`, `Askim.jpg`, `logo.jpeg` | Kept from the old repo |
@@ -29,7 +29,19 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
-## What changed
+## New in v7: customer site redesign
+
+- Same logo, colours and fonts, new layout. English and Arabic share one stylesheet.
+- Guests pick day, time and number of people on the home page. Each restaurant shows its three closest free times.
+- Booking is one screen instead of three steps. Availability is checked again when the guest presses Send.
+- The 15-minute rule is shown above the button as a sentence. The tick box is gone.
+- The phone's Back button returns to the list instead of leaving the site.
+- The homepage photo set in the admin page shows on laptops only.
+- The staff and admin portals still have the old look. The database rules are the same as v6.
+
+If v6 is already live: upload these files and delete `css/customer-en.css`, `css/customer-ar.css` and `css/shared.css` from the repo. Nothing to do in Firebase.
+
+## What changed in v6
 
 **Security and privacy**
 - Guest phone numbers and names are no longer readable by anyone. The public site now reads a separate availability list (`slots`) that holds times and party sizes only.
@@ -57,7 +69,7 @@ New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 **Home screen app**
 - Service workers only touch Tawelty's own files and caches, so they no longer break your other sites on taweltysy.com (like /calendar).
 
-## Putting it live (in this order)
+## Putting it live if v6 was never installed (in this order)
 
 1. Upload every file in this folder to the `aasbeii1177.github.io` repo (replace the old files). Delete `design_v2.html` from the repo.
 2. Straight after that, in the Firebase console (project `tawelty-realtime`): Firestore Database → Rules → copy your current rules somewhere safe, then paste `_firebase/firestore.rules` → Publish. If you use Storage: Storage → Rules → paste `_firebase/storage.rules` → Publish.

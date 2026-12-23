@@ -1,6 +1,6 @@
 // Tawelty public site offline helper.
 // Change VERSION whenever you upload new files, so phones fetch the new ones.
-const VERSION = 'v6.0.1';
+const VERSION = 'v7.0.0';
 const CACHE = 'tawelty-site-' + VERSION;
 
 // Tawelty's own files. Requests for anything else (the staff portal, /calendar/,
@@ -12,10 +12,11 @@ const OWN = [
 const OWN_DIRS = ['/css/', '/js/', '/img/'];
 const PRECACHE = [
     './', './index.html', './index_ar.html', './manifest.json', './manifest_ar.json',
-    './css/customer-en.css', './css/customer-ar.css', './css/shared.css',
+    './css/site.css',
     './js/app.js', './js/i18n.js', './js/utils.js', './js/time.js', './js/countries.js',
     './js/booking-core.js', './js/fb-app.js', './js/fb-firestore.js', './js/lang.js', './js/sw-register.js',
     './img/hero-damascus.webp', './img/placeholder.svg', './img/icon-192.png',
+    './img/logo.png', './img/logo-mark.png',
 ];
 
 const isOwn = (url) => {

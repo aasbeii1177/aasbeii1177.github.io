@@ -1,4 +1,4 @@
-// Tawelty public site: restaurant list, profiles, booking, My Bookings.
+// Tawelty public site: finder, restaurant list, restaurant page, booking, My bookings.
 // Used by both index.html (English) and index_ar.html (Arabic); the page's
 // <html lang> decides which strings from i18n.js are shown.
 import { db } from './fb-app.js';
@@ -6,7 +6,7 @@ import {
     collection, getDocs, getDoc, doc, query, where, onSnapshot,
     writeBatch, updateDoc, addDoc, serverTimestamp
 } from './fb-firestore.js';
-import { damascusDateStr, damascusMinutes } from './time.js';
+import { damascusDateStr, damascusMinutes, damascusHour, addDays } from './time.js';
 import {
     esc, safeUrl, bgUrl, PLACEHOLDER_IMG, checkPhone, formatTime12, formatDate,
     bindActions, $, show
@@ -22,39 +22,66 @@ const S = STRINGS[LANG];
 // t('key', { n: 3 }) → text with {n} filled in
 const t = (key, vars = {}) => String(S[key] ?? STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
-const HERO_GRADIENT = 'linear-gradient(to bottom, rgba(0,0,0,0.25), rgba(26,23,20,0.80))';
 const BOOKINGS_KEY = 'tawelty_bookings';
 const BOOKING_ID_RE = /^[A-Za-z0-9]{20}$/;
 
 const state = {
     restaurants: [],
-    current: null,        // restaurant being booked
-    settings: null,       // venueSettings(current)
-    time: '',             // chosen start time "H:MM"
-    hours: 0,             // chosen sitting length
-    match: null,          // chosen fan-zone match
-    fullPhone: '',
+    shown: null,          // restaurants after search and filters
+    want: { date: '', time: '20:00', guests: 2 },   // what the guest is looking for
+    holds: null,          // Map restaurant name → bookings on want.date (null = not known)
+    // The booking form:
+    current: null, settings: null, date: '', guests: 2, time: '', hours: 0, match: null,
     profileId: null,
 };
+
+// ── SMALL MESSAGES ──
+let toastTimer;
+function notify(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 4500);
+}
+
+// ── WORDS ──
+function guestsText(n) {
+    n = Number(n) || 0;
+    if (LANG === 'en') return n === 1 ? '1 guest' : `${n} guests`;
+    if (n === 1) return 'ضيف واحد';
+    if (n === 2) return 'ضيفان';
+    return n <= 10 ? `${n} ضيوف` : `${n} ضيفاً`;
+}
+const isEvening = () => damascusHour() >= 16;
+function dayText(date, long = false) {
+    const today = damascusDateStr();
+    if (date === today) return t(isEvening() ? 'tonight' : 'today');
+    if (date === addDays(today, 1)) return t('tomorrow');
+    return formatDate(date, LANG, long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+}
+const timeText = (time) => formatTime12(time, LANG);
 
 // ── RESTAURANT FIELDS IN THE PAGE'S LANGUAGE ──
 const L = {
     name: (r) => (LANG === 'ar' ? r.nameAr || r.name : r.name) || '',
+    altName: (r) => (LANG === 'ar' ? r.name : r.nameAr) || '',
     cuisine: (r) => (LANG === 'ar' ? r.cuisineAr || r.cuisine : r.cuisine) || (r.venueType === 'fanzone' ? t('fanZone') : t('general')),
     location: (r) => (LANG === 'ar' ? r.locationAr || r.location : r.location) || '',
     city: (r) => { const c = r.city || 'Damascus'; return LANG === 'ar' ? (CITY_AR[c] || c) : c; },
     description: (r) => (LANG === 'ar' ? r.descriptionAr || r.description : r.description || r.descriptionAr) || '',
     button: (r) => (LANG === 'ar' ? r.btnTextAr || r.btnText : r.btnText) || (r.venueType === 'fanzone' ? t('bookSeat') : t('reserveTable')),
 };
-const hoursText = (s) => `${formatTime12(s.open, LANG)} – ${formatTime12(s.close, LANG)}`;
-const coverImage = (r) => safeUrl(r.image, PLACEHOLDER_IMG);
+const sep = LANG === 'ar' ? '، ' : ', ';
+const isFan = (r) => r.venueType === 'fanzone';
+const hoursText = (s) => t('openHours', { from: timeText(s.open), to: timeText(s.close) });
 
 // ==========================================
 // NAVIGATION
 // ==========================================
-function setNav(activeId) {
+function setNav(active) {
     document.querySelectorAll('.nav-tab').forEach(el => {
-        const on = el.id === activeId;
+        const on = el.dataset.nav === active;
         el.classList.toggle('active', on);
         if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
@@ -62,35 +89,50 @@ function setNav(activeId) {
 
 function showSection(id) {
     ['home-page', 'booking-page', 'manage-page'].forEach(s => $(s).classList.toggle('active-section', s === id));
-    // On the booking and My Bookings views the hero and trust bar are hidden, so
-    // the form starts at the top of the screen.
     document.body.classList.toggle('form-view', id !== 'home-page');
+    document.body.classList.toggle('booking-view', id === 'booking-page');
     window.scrollTo(0, 0);
 }
 
+function showHome() { showSection('home-page'); setNav('home'); }
+
 function goHome() {
-    showSection('home-page');
-    setNav('nav-home');
+    // The booking form has its own step in the browser history, so the phone's
+    // Back button returns to the list instead of leaving the site.
+    if (history.state && history.state.book) { history.back(); return; }
+    showHome();
 }
 
 function openManage() {
+    if (history.state && history.state.book) history.replaceState(null, '', location.pathname);
     showSection('manage-page');
-    setNav('nav-manage');
+    setNav('manage');
     renderMyBookings();
 }
 
-function openModal(id) { $(id).style.display = 'block'; document.body.classList.add('modal-open'); }
-function closeModal(id) { $(id).style.display = 'none'; document.body.classList.remove('modal-open'); }
+let lastFocus = null;
+function openModal(id) {
+    lastFocus = document.activeElement;
+    $(id).style.display = 'block';
+    $(id).scrollTop = 0;
+    document.body.classList.add('modal-open');
+    $(id).querySelector('.close').focus({ preventScroll: true });
+}
+function closeModal(id) {
+    $(id).style.display = 'none';
+    document.body.classList.remove('modal-open');
+    if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+}
 
 // ==========================================
-// HOME: LIST, CHIPS, SEARCH
+// HOME: FINDER AND LIST
 // ==========================================
 async function loadHome() {
-    $('date').setAttribute('min', damascusDateStr());
+    if (history.state) history.replaceState(null, '', location.href);
+    setupFinder();
     watchHeroImage();
-
     try {
-        const snap = await getDocs(collection(db, 'restaurants'));
+        const [snap] = await Promise.all([getDocs(collection(db, 'restaurants')), loadHolds()]);
         state.restaurants = [];
         snap.forEach(d => {
             const r = d.data();
@@ -101,60 +143,107 @@ async function loadHome() {
             state.restaurants.push(r);
         });
         state.restaurants.sort((a, b) => L.name(a).localeCompare(L.name(b), LANG));
-
-        renderTrustCount();
+        state.shown = state.restaurants;
         renderCuisineChips();
         fillFilterSelects();
-        renderList(state.restaurants);
+        renderList();
         openFromAddress();
     } catch (e) {
         console.error(e);
         $('restaurant-list-container').innerHTML = `<p class="list-empty">${esc(t('loadError'))}</p>`;
-    } finally {
-        show('loader-main', false);
     }
 }
 
-// The home photo comes from the admin page (app_settings/homepage). The site
-// ships the same photo in img/, so first-time visitors don't see a stock photo.
+function setupFinder() {
+    const today = damascusDateStr();
+    const now = damascusMinutes();
+    // Start with a sensible time: 8 PM, or about an hour from now in the evening.
+    let first = today, idx = 40;
+    if (now > 22 * 60) first = addDays(today, 1);
+    else if (now >= 19 * 60) idx = Math.min(47, Math.ceil((now + 45) / 30));
+    state.want = { date: first, time: indexToTime(idx), guests: 2 };
+
+    let days = '';
+    for (let i = 0; i < 30; i++) { const d = addDays(today, i); days += `<option value="${d}">${esc(dayText(d))}</option>`; }
+    $('f-day').innerHTML = days;
+    let times = '';
+    for (let i = 16; i < 48; i++) times += `<option value="${indexToTime(i)}">${esc(timeText(indexToTime(i)))}</option>`;
+    $('f-time').innerHTML = times;
+    let sizes = '';
+    for (let n = 1; n <= 20; n++) sizes += `<option value="${n}">${n}</option>`;
+    $('f-guests').innerHTML = sizes;
+    $('f-day').value = state.want.date;
+    $('f-time').value = state.want.time;
+    $('f-guests').value = String(state.want.guests);
+}
+
+async function finderChanged() {
+    const dayChanged = state.want.date !== $('f-day').value;
+    state.want = { date: $('f-day').value, time: $('f-time').value, guests: Number($('f-guests').value) };
+    if (dayChanged) { state.holds = undefined; renderList(); await loadHolds(); }
+    renderList();
+}
+
+// Every booking hold for the chosen day (no names or numbers), grouped by restaurant.
+async function loadHolds() {
+    const date = state.want.date;
+    let map = null;
+    try {
+        map = new Map();
+        (await readSlots([['date', date]])).forEach(s => {
+            if (!map.has(s.restaurant)) map.set(s.restaurant, []);
+            map.get(s.restaurant).push(s);
+        });
+    } catch (e) { console.warn('Times unavailable', e); map = null; }
+    if (state.want.date === date) state.holds = map;
+}
+
+function gridFor(r, date, guests, holds) {
+    return computeTimeGrid({
+        settings: venueSettings(r), groupSize: guests, holds,
+        blocked: (r.blockedSlots && r.blockedSlots[date]) || [],
+        isToday: date === damascusDateStr(), nowMinutes: damascusMinutes(),
+    });
+}
+
+// The three free times closest to the one the guest wants.
+function nearestTimes(r) {
+    const { date, time, guests } = state.want;
+    if (guests > venueSettings(r).maxParty || (r.closedDates || []).includes(date)) return [];
+    const target = timeToIndex(time);
+    return gridFor(r, date, guests, state.holds.get(r.name) || [])
+        .filter(g => g.state === 'ok' || g.state === 'short')
+        .map(g => ({ ...g, far: Math.abs(timeToIndex(g.time) - target) }))
+        .sort((a, b) => a.far - b.far).slice(0, 3)
+        .sort((a, b) => timeToIndex(a.time) - timeToIndex(b.time));
+}
+
+// The home photo comes from the admin page (app_settings/homepage) and shows on
+// laptops. The site ships one in img/, so first-time visitors see it at once.
 function watchHeroImage() {
-    const hero = document.querySelector('.hero-container');
-    if (!hero) return;
-    const apply = (url) => { hero.style.backgroundImage = `${HERO_GRADIENT}, ${bgUrl(url)}`; };
-    const cached = localStorage.getItem('tawelty_hero_bg');
+    const box = $('hero-photo');
+    const apply = (url) => { box.style.backgroundImage = bgUrl(url); };
+    let cached = null;
+    try { cached = localStorage.getItem('tawelty_hero_bg'); } catch { /* private mode */ }
     if (cached && /^https:\/\//.test(cached)) apply(cached);
     onSnapshot(doc(db, 'app_settings', 'homepage'), (snap) => {
         const url = snap.exists() ? snap.data().backgroundImage : '';
         if (url && /^https:\/\//.test(url)) {
             apply(url);
-            localStorage.setItem('tawelty_hero_bg', url);
+            try { localStorage.setItem('tawelty_hero_bg', url); } catch { /* private mode */ }
         }
     }, () => { /* keep the shipped photo if Firestore can't be reached */ });
 }
 
-// Show the number of restaurants only once there are enough to impress.
-function renderTrustCount() {
-    const n = state.restaurants.length;
-    const num = $('trust-count');
-    const label = $('trust-count-label');
-    if (n >= 5) { num.textContent = n + '+'; label.textContent = t('trustRestaurants'); }
-    else { num.textContent = t('trustCurated'); label.textContent = t('trustCuratedSub'); }
-}
-
-// Cuisine chips are built from the restaurants that are actually listed.
+// Cuisine tabs are built from the restaurants that are actually listed.
 function renderCuisineChips() {
     const box = $('hero-pills');
     const seen = new Map();
-    state.restaurants.forEach(r => {
-        if (r.venueType === 'fanzone') return;
-        const label = L.cuisine(r);
-        if (r.cuisine && !seen.has(r.cuisine)) seen.set(r.cuisine, label);
-    });
-    if (seen.size < 2) { box.innerHTML = ''; box.hidden = true; return; }
-    box.hidden = false;
-    box.innerHTML = [...seen].map(([value, label]) =>
-        `<button type="button" class="hero-pill" data-action="filterCuisine" data-cuisine="${esc(value)}">${esc(label)}</button>`
-    ).join('');
+    state.restaurants.forEach(r => { if (!isFan(r) && r.cuisine && !seen.has(r.cuisine)) seen.set(r.cuisine, L.cuisine(r)); });
+    if (state.restaurants.some(isFan)) seen.set('__events', t('events'));
+    box.hidden = seen.size < 2;
+    box.innerHTML = [['', t('all')], ...seen].map(([v, label]) =>
+        `<button type="button" class="chip ${v === '' ? 'active' : ''}" data-action="filterCuisine" data-cuisine="${esc(v)}">${esc(label)}</button>`).join('');
 }
 
 function fillFilterSelects() {
@@ -173,61 +262,51 @@ const matchesText = (r, text) => {
         .some(v => v && String(v).toLowerCase().includes(q));
 };
 
-function heroSearch() {
-    renderList(state.restaurants.filter(r => matchesText(r, $('hero-search-input').value)));
-}
-
 function applyFilters() {
-    const text = $('search-input').value;
-    const city = $('filter-city').value;
-    const cuisine = $('filter-cuisine').value;
-    const price = $('filter-price').value;
-    renderList(state.restaurants.filter(r =>
-        matchesText(r, text) &&
-        (city === 'All' || r.city === city) &&
-        (cuisine === 'All' || r.cuisine === cuisine) &&
-        (price === 'All' || r.price === price)
-    ));
+    const text = $('search-input').value, city = $('filter-city').value;
+    const cuisine = $('filter-cuisine').value, price = $('filter-price').value;
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.cuisine === ''));
+    state.shown = state.restaurants.filter(r =>
+        matchesText(r, text) && (city === 'All' || r.city === city) &&
+        (cuisine === 'All' || r.cuisine === cuisine) && (price === 'All' || r.price === price));
+    renderList();
 }
 
-function renderList(list) {
+const placeText = (r) => [L.location(r), L.city(r)].filter(Boolean).join(sep);
+
+function renderList() {
     const box = $('restaurant-list-container');
-    if (!list.length) {
-        box.innerHTML = `<p class="list-empty">${esc(t('noRestaurants'))}</p>`;
-        return;
-    }
-    box.innerHTML = list.map(r => {
-        const s = venueSettings(r);
-        const desc = L.description(r);
-        const short = desc.length > 100 ? desc.substring(0, 100) + '…' : desc;
-        const venueLink = `?venue=${encodeURIComponent(r.name)}`;
+    if (!state.shown) return;
+    if (!state.shown.length) { box.innerHTML = `<p class="list-empty">${esc(t('noRestaurants'))}</p>`; return; }
+    const { date, guests } = state.want;
+    const rows = state.shown.map(r => ({ r, times: isFan(r) || !state.holds ? null : nearestTimes(r) }));
+    // Places with a free table first (closest to the wanted time), then the rest.
+    const rank = (x) => (x.times === null ? 50 : x.times.length ? Math.min(...x.times.map(g => g.far)) : 99);
+    if (state.holds) rows.sort((a, b) => rank(a) - rank(b));
+
+    box.innerHTML = rows.map(({ r, times }) => {
+        const id = esc(r.id);
+        let foot;
+        if (isFan(r)) {
+            foot = `<button type="button" class="btn btn-dark full-row" data-action="book" data-id="${id}">${esc(L.button(r))}</button>`;
+        } else if (state.holds === undefined) {
+            foot = '<span class="time loading"></span>'.repeat(4);
+        } else if (times === null) {
+            foot = `<button type="button" class="btn btn-gold full-row" data-action="book" data-id="${id}">${esc(L.button(r))}</button>`;
+        } else if (!times.length) {
+            const why = guests > venueSettings(r).maxParty ? t('partyTooBig', { n: venueSettings(r).maxParty }) : t('nothingFree');
+            foot = `<p class="card-none full-row">${esc(why)}</p><button type="button" class="btn btn-quiet full-row" data-action="book" data-id="${id}">${esc(t('otherTimes'))}</button>`;
+        } else {
+            foot = times.map(g => `<button type="button" class="time" data-action="book" data-id="${id}" data-time="${g.time}">${esc(timeText(g.time))}</button>`).join('') +
+                `<button type="button" class="time more" data-action="book" data-id="${id}">${esc(t('more'))}</button>`;
+        }
         return `
-        <article class="card" data-action="openProfile" data-id="${esc(r.id)}">
-            <div class="card-img-wrapper">
-                <div class="card-img" style="background-image:${bgUrl(r.image, PLACEHOLDER_IMG)}" role="img" aria-label="${esc(L.name(r))}"></div>
-                <div class="card-badge">${esc(L.cuisine(r))}</div>
-            </div>
-            <div class="card-content">
-                <div class="card-tags">
-                    <span class="tag tag-cuisine">${esc(L.cuisine(r))}</span>
-                    <span class="tag tag-price">${esc(r.price)}</span>
-                </div>
-                <h3 class="card-title"><a href="${venueLink}" data-action="openProfile" data-id="${esc(r.id)}">${esc(L.name(r))}</a></h3>
-                <div class="card-details">
-                    <span class="card-row">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                        ${esc(L.city(r))}${L.location(r) ? ' · ' + esc(L.location(r)) : ''}
-                    </span>
-                    <span class="card-row">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        <span dir="ltr">${esc(hoursText(s))}</span>
-                    </span>
-                    ${short ? `<span class="card-row card-desc">${esc(short)}</span>` : ''}
-                </div>
-                <button type="button" class="btn-card" data-action="book" data-id="${esc(r.id)}">
-                    ${esc(L.button(r))}
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </button>
+        <article class="card" data-action="openProfile" data-id="${id}">
+            <div class="card-img" style="background-image:${bgUrl(r.image, PLACEHOLDER_IMG)}"></div>
+            <div class="card-body">
+                <div class="card-top"><h3><a href="?venue=${encodeURIComponent(r.name)}" data-action="openProfile" data-id="${id}">${esc(L.name(r))}</a></h3><span class="card-price">${esc(r.price)}</span></div>
+                <div class="card-meta">${esc(L.cuisine(r) + sep + placeText(r))}</div>
+                <div class="card-times">${foot}</div>
             </div>
         </article>`;
     }).join('');
@@ -235,8 +314,8 @@ function renderList(list) {
 
 // Addresses people can share:
 //   ?restaurant=Askim  → opens the booking form (old links keep working)
-//   ?venue=Askim       → opens the restaurant's profile
-//   ?booking=<code>    → opens My Bookings with that booking
+//   ?venue=Askim       → opens the restaurant's page
+//   ?booking=<code>    → opens My bookings with that booking
 function openFromAddress() {
     const params = new URLSearchParams(location.search);
     const find = (v) => v && state.restaurants.find(r =>
@@ -258,67 +337,37 @@ function openFromAddress() {
 }
 
 // ==========================================
-// RESTAURANT PROFILE
+// RESTAURANT PAGE
 // ==========================================
 async function openProfile(id, { push = true } = {}) {
     const r = state.restaurants.find(x => x.id === id);
     if (!r) return;
     state.profileId = id;
     const s = venueSettings(r);
-    const overlay = $('profile-overlay');
-    overlay.style.display = 'block';
-    overlay.classList.add('open');
-    overlay.scrollTop = 0;
+    $('profile-overlay').classList.add('open');
+    $('profile-overlay').scrollTop = 0;
     $('profile-reserve-bar').style.display = 'block';
-    document.body.classList.add('profile-open');   // hides the bottom menu (it covered the Reserve button)
+    document.body.classList.add('profile-open');
     document.body.style.overflow = 'hidden';
-
     if (push) history.pushState({ profile: id }, '', `?venue=${encodeURIComponent(r.name)}`);
     document.title = `${L.name(r)} · ${t('siteName')}`;
 
-    // Photos: a gallery photo of the room makes a better cover than the logo.
-    const photos = [...(r.gallery || []), r.image].map(u => safeUrl(u)).filter(Boolean);
-    const unique = [...new Set(photos)];
-    state.profilePhotos = unique;
-    $('profile-hero-img').style.backgroundImage = bgUrl(unique[0], PLACEHOLDER_IMG);
+    // A gallery photo of the room makes a better cover than a logo.
+    const photos = [...new Set([...(r.gallery || []), r.image].map(u => safeUrl(u)).filter(Boolean))];
+    state.profilePhotos = photos;
+    $('profile-hero-img').style.backgroundImage = bgUrl(photos[0], PLACEHOLDER_IMG);
+    show('profile-photos-btn', photos.length > 0, 'flex');
+    show('profile-gallery-section', photos.length > 1, 'block');
+    $('profile-gallery').innerHTML = photos.map((img, i) =>
+        `<button type="button" style="background-image:${bgUrl(img)}" data-action="thumb" data-index="${i}" aria-label="${esc(t('photo'))} ${i + 1}"></button>`).join('');
+
     $('profile-name').textContent = L.name(r);
-    $('profile-tags').innerHTML = `
-        <span class="profile-tag">${esc(L.cuisine(r))}</span>
-        <span class="profile-tag gold">${esc(r.price)}</span>
-        <span class="profile-tag">${esc(L.city(r))}</span>`;
-
-    const gallery = $('profile-gallery');
-    if (unique.length > 1) {
-        gallery.innerHTML = unique.map((img, i) =>
-            `<button type="button" class="gallery-thumb ${i === 0 ? 'active' : ''}" style="background-image:${bgUrl(img)}" data-action="thumb" data-index="${i}" aria-label="${esc(t('photo'))} ${i + 1}"></button>`
-        ).join('');
-        gallery.style.display = 'flex';
-    } else {
-        gallery.innerHTML = '';
-        gallery.style.display = 'none';
-    }
-
-    const mapUrl = safeUrl(r.mapUrl);
-    const phone = String(r.phone || '').replace(/[^\d+]/g, '');
-    const info = [
-        [ICONS.pin, t('location'), `${esc(L.city(r))}${L.location(r) ? ' · ' + esc(L.location(r)) : ''}` +
-            (mapUrl ? `<br><a class="profile-link" href="${mapUrl}" target="_blank" rel="noopener">${esc(t('openMap'))}</a>` : '')],
-        [ICONS.clock, t('hours'), `<span dir="ltr">${esc(hoursText(s))}</span>`],
-        [ICONS.price, t('priceRange'), esc(r.price)],
-        [ICONS.food, t('cuisine'), esc(L.cuisine(r))],
-    ];
-    if (phone) info.push([ICONS.phone, t('phone'), `<a class="profile-link" href="tel:${esc(phone)}" dir="ltr">${esc(r.phone)}</a>`]);
-    $('profile-info-grid').innerHTML = info.map(([icon, label, value]) => `
-        <div class="profile-info-item">
-            ${icon}
-            <div>
-                <div class="profile-info-label">${esc(label)}</div>
-                <div class="profile-info-value">${value}</div>
-            </div>
-        </div>`).join('');
-
+    const alt = L.altName(r);
+    $('profile-alt').textContent = alt === L.name(r) ? '' : alt;
+    $('profile-alt').lang = LANG === 'ar' ? 'en' : 'ar';
+    $('profile-meta').innerHTML = `${esc(L.cuisine(r) + sep + placeText(r) + sep + r.price)}<br>${esc(hoursText(s))}`;
     const desc = L.description(r);
-    show('profile-desc-section', !!desc, 'block');
+    show('profile-description', !!desc, 'block');
     $('profile-description').textContent = desc;
 
     const menuImgs = (r.menuImages || []).map(u => safeUrl(u)).filter(Boolean);
@@ -326,33 +375,64 @@ async function openProfile(id, { push = true } = {}) {
     state.menuPhotos = menuImgs;
     show('profile-menu-section', !!(menuImgs.length || menuLink), 'block');
     $('profile-menu-images').innerHTML =
-        menuImgs.map((img, i) => `<img class="menu-img" src="${img}" alt="${esc(t('menu'))} ${i + 1}" data-action="menuImg" data-index="${i}" loading="lazy">`).join('') +
-        (menuLink ? `<a href="${menuLink}" target="_blank" rel="noopener" class="menu-pdf-btn">📄 ${esc(t('viewMenu'))}</a>` : '');
+        menuImgs.map((img, i) => `<img src="${img}" alt="${esc(t('menu'))} ${i + 1}" data-action="menuImg" data-index="${i}" loading="lazy">`).join('') +
+        (menuLink ? `<a href="${menuLink}" target="_blank" rel="noopener" class="btn btn-quiet">${esc(t('viewMenu'))}</a>` : '');
 
+    const phone = String(r.phone || '').replace(/[^\d+]/g, '');
+    const mapUrl = safeUrl(r.mapUrl);
+    const quick = [];
+    if (menuImgs.length || menuLink) quick.push(`<button type="button" data-action="toMenu">${esc(t('menu'))}</button>`);
+    if (mapUrl) quick.push(`<a href="${mapUrl}" target="_blank" rel="noopener">${esc(t('map'))}</a>`);
+    if (phone) quick.push(`<a href="tel:${esc(phone)}">${esc(t('call'))}</a>`);
+    $('profile-quick').innerHTML = quick.join('');
+    show('profile-quick', quick.length > 0, 'flex');
+
+    ['profile-reserve-btn', 'profile-change'].forEach(b => { $(b).dataset.id = r.id; });
     $('profile-reserve-btn').textContent = L.button(r);
-    $('profile-reserve-btn').dataset.id = r.id;
-
+    renderProfileTimes(r);
     setStructuredData(r, s, phone);
     loadReviews(r);
 }
 
-function closeProfile({ fromHistory = false } = {}) {
-    if (!fromHistory && history.state && history.state.profile) { history.back(); return; }
-    const overlay = $('profile-overlay');
-    overlay.style.display = 'none';
-    overlay.classList.remove('open');
+function renderProfileTimes(r) {
+    const { date, guests, time } = state.want;
+    const usable = !isFan(r) && state.holds;
+    show('profile-times-section', !!usable, 'block');
+    if (!usable) return;
+    $('profile-times-title').textContent = `${dayText(date)}${sep}${guestsText(guests)}`;
+    const box = $('profile-times');
+    if (guests > venueSettings(r).maxParty) { box.innerHTML = `<div class="grid-msg">${esc(t('partyTooBig', { n: venueSettings(r).maxParty }))}</div>`; return; }
+    const closed = (r.closedDates || []).includes(date);
+    const target = timeToIndex(time);
+    const list = closed ? [] : gridFor(r, date, guests, state.holds.get(r.name) || [])
+        .filter(g => g.state === 'ok' || g.state === 'short' || g.state === 'full')
+        .sort((a, b) => Math.abs(timeToIndex(a.time) - target) - Math.abs(timeToIndex(b.time) - target)).slice(0, 8)
+        .sort((a, b) => timeToIndex(a.time) - timeToIndex(b.time));
+    box.innerHTML = list.length ? list.map(g => timeButton(g, { action: 'book', id: r.id })).join('')
+        : `<div class="grid-msg">${esc(t('nothingFree'))}</div>`;
+}
+
+function hideProfile() {
+    $('profile-overlay').classList.remove('open');
     $('profile-reserve-bar').style.display = 'none';
     document.body.classList.remove('profile-open');
     document.body.style.overflow = '';
     document.title = t('pageTitle');
     state.profileId = null;
-    const ld = $('ld-restaurant');
-    if (ld) ld.remove();
+    $('ld-restaurant')?.remove();
+}
+
+function closeProfile() {
+    if (history.state && history.state.profile) { history.back(); return; }
+    hideProfile();
 }
 
 window.addEventListener('popstate', (e) => {
-    if (e.state && e.state.profile) openProfile(e.state.profile, { push: false });
-    else if (state.profileId) closeProfile({ fromHistory: true });
+    if ($('img-viewer').classList.contains('open')) closeImgViewer();
+    document.querySelectorAll('.modal').forEach(m => { if (m.style.display === 'block') closeModal(m.id); });
+    if (e.state && e.state.profile) { openProfile(e.state.profile, { push: false }); return; }
+    if (state.profileId) hideProfile();
+    if (!(e.state && e.state.book) && $('booking-page').classList.contains('active-section')) showHome();
 });
 
 // Restaurant details for search engines (schema.org), added while a profile is open.
@@ -395,24 +475,14 @@ async function loadReviews(r) {
         const total = reviews.reduce((sum, rv) => sum + (Number(rv.rating) || 0), 0);
         const avg = total / reviews.length;
         $('profile-reviews-summary').innerHTML = `
-            <div class="reviews-score">${avg.toFixed(1)}</div>
-            <div>
-                <div class="reviews-stars" aria-label="${avg.toFixed(1)} / 5">${'⭐'.repeat(Math.round(avg))}</div>
-                <div class="reviews-total">${esc(reviews.length === 1 ? t('oneReview') : t('nReviews', { n: reviews.length }))}</div>
-                <div class="reviews-count">${esc(t('verifiedVisits'))}</div>
-            </div>`;
+            <div class="rev-score">${avg.toFixed(1)}</div>
+            <div><div class="stars" role="img" aria-label="${avg.toFixed(1)} / 5">${'★'.repeat(Math.round(avg))}</div>
+            <div class="rev-count">${esc(reviews.length === 1 ? t('oneReview') : t('nReviews', { n: reviews.length }))}${sep}${esc(t('verifiedVisits'))}</div></div>`;
         $('profile-reviews-list').innerHTML = reviews.map(rv => {
             const stars = Math.max(0, Math.min(5, Number(rv.rating) || 0));
             const when = rv.createdAt?.toDate ? formatDate(rv.createdAt.toDate().toISOString().slice(0, 10), LANG, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-            return `
-            <div class="review-item">
-                <div class="review-item-header">
-                    <span class="review-item-name">${esc(rv.firstName || t('guest'))}</span>
-                    <span class="review-item-date">${esc(when)}</span>
-                </div>
-                <div class="review-item-stars" aria-label="${stars} / 5">${'⭐'.repeat(stars)}</div>
-                ${rv.text ? `<div class="review-item-text">"${esc(rv.text)}"</div>` : ''}
-            </div>`;
+            return `<div class="rev"><div class="rev-top"><span>${esc(rv.firstName || t('guest'))}</span><span class="rev-date">${esc(when)}</span></div>
+                <div class="stars" role="img" aria-label="${stars} / 5">${'★'.repeat(stars)}</div>${rv.text ? `<div>${esc(rv.text)}</div>` : ''}</div>`;
         }).join('');
         section.style.display = 'block';
     } catch (e) { console.warn('Reviews unavailable', e); }
@@ -474,46 +544,91 @@ function setupViewer() {
 }
 
 // ==========================================
-// BOOKING FORM
+// BOOKING FORM (one screen)
 // ==========================================
-function openBooking(r) {
-    if (state.profileId) closeProfile({ fromHistory: !(history.state && history.state.profile) });
+function openBooking(r, time = '') {
+    const address = state.profileId ? location.pathname : location.href;
+    if (state.profileId) { hideProfile(); history.replaceState({ book: r.id }, '', address); }
+    else if (!(history.state && history.state.book)) history.pushState({ book: r.id }, '', address);
+
     state.current = r;
     state.settings = venueSettings(r);
+    state.date = state.want.date;
+    state.guests = Math.min(state.want.guests, state.settings.maxParty);
     state.time = '';
     state.hours = 0;
     state.match = null;
+    state.preferred = time;
+    state.allTimes = false;
 
     $('selected-restaurant-title').textContent = L.name(r);
-    $('date').value = '';
-    $('persons').value = Math.min(2, state.settings.maxParty);
-    $('persons').max = state.settings.maxParty;
-    $('persons-hint').textContent = t('maxParty', { n: state.settings.maxParty });
+    $('selected-restaurant-sub').textContent = L.cuisine(r) + sep + placeText(r);
     $('note').value = '';
-    $('date').disabled = false;
-    $('policy-check').checked = false;
-    $('btn-confirm-final').disabled = true;
-    switchStep('step1');
-
-    if (state.settings.venueType === 'fanzone') {
-        show('date-persons-row', false);
-        gridMessage(t('loadingMatches'));
-        loadMatchCards();
-    } else {
-        show('date-persons-row', true, 'flex');
-        gridMessage(t('pickDateFirst'));
-    }
+    $('date').min = damascusDateStr();
+    $('date').value = '';
+    $('btn-send').disabled = false;
+    $('btn-send').textContent = t('sendBooking');
+    show('step1', true, 'block');
+    show('step3', false);
+    const fan = isFan(r);
+    show('day-part', !fan, 'block');
+    $('times-label').textContent = t(fan ? 'whichEvent' : 'whatTime');
+    renderSizes();
+    if (fan) loadMatchCards(); else { renderDays(); updateTimeSlots(); }
+    updateSummary();
     showSection('booking-page');
     setNav('');
 }
 
-function switchStep(id) {
-    ['step1', 'step2', 'step3'].forEach(s => show(s, s === id, 'block'));
-    window.scrollTo(0, 0);
+function renderSizes() {
+    const max = Math.min(state.settings.maxParty, state.match ? state.match.left : 99);
+    const quick = Math.min(6, max);
+    let html = '';
+    for (let n = 1; n <= quick; n++) {
+        html += `<button type="button" class="pick ${state.guests === n ? 'selected' : ''}" data-action="pickSize" data-n="${n}" aria-pressed="${state.guests === n}">${n}</button>`;
+    }
+    if (max > 6) {
+        let opts = `<option value="">7+</option>`;
+        for (let n = 7; n <= max; n++) opts += `<option value="${n}" ${state.guests === n ? 'selected' : ''}>${n}</option>`;
+        html += `<select class="pick ${state.guests > 6 ? 'selected' : ''}" id="size-more" aria-label="${esc(t('moreGuests'))}">${opts}</select>`;
+    }
+    $('sizes').innerHTML = html;
+}
+
+function pickSize(n) {
+    if (!n) return;
+    state.guests = n;
+    renderSizes();
+    if (!isFan(state.current)) { state.preferred = state.time || state.preferred; updateTimeSlots(); }
+    updateSummary();
+}
+
+function renderDays() {
+    const today = damascusDateStr();
+    const closed = state.current.closedDates || [];
+    let html = '';
+    for (let i = 0; i < 14; i++) {
+        const d = addDays(today, i);
+        const label = i < 2 ? dayText(d) : formatDate(d, LANG, { weekday: 'short' });
+        html += `<button type="button" class="pick ${state.date === d ? 'selected' : ''}" data-action="pickDay" data-date="${d}" aria-pressed="${state.date === d}" aria-label="${esc(dayText(d, true))}" ${closed.includes(d) ? 'disabled' : ''}><span>${esc(label)}</span><b>${Number(d.slice(8))}</b></button>`;
+    }
+    $('days').innerHTML = html;
+    const sel = $('days').querySelector('.selected');
+    if (sel) requestAnimationFrame(() => { const b = $('days'); b.scrollLeft += sel.getBoundingClientRect().left - b.getBoundingClientRect().left - b.clientWidth / 2 + sel.offsetWidth / 2; });
+}
+
+function pickDay(date) {
+    if (!date) return;
+    if (date < damascusDateStr()) { notify(t('pastDate')); $('date').value = ''; return; }
+    state.preferred = state.time || state.preferred;
+    state.date = date;
+    if (date <= addDays(damascusDateStr(), 13)) $('date').value = '';
+    renderDays();
+    updateTimeSlots();
 }
 
 function gridMessage(text, cls = '') {
-    $('time-grid').innerHTML = `<div class="grid-msg ${cls}">${text}</div>`;
+    $('time-grid').innerHTML = `<div class="grid-msg ${cls}">${esc(text)}</div>`;
 }
 
 async function readSlots(filters) {
@@ -523,202 +638,182 @@ async function readSlots(filters) {
     return out;
 }
 
-async function loadMatchCards() {
-    const r = state.current;
-    try {
-        const snap = await getDocs(collection(db, 'restaurants', r.id, 'matches'));
-        if (snap.empty) return gridMessage(esc(t('noMatches')));
-        const matches = [];
-        snap.forEach(d => matches.push({ id: d.id, ...d.data() }));
-        matches.sort((a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date)));
+// One time in a grid. action 'selectSlot' picks it here; 'book' opens the form with it.
+function timeButton(g, { action = 'selectSlot', id = '' } = {}) {
+    const label = esc(timeText(g.time));
+    if (g.state === 'past') return '';
+    if (g.state === 'blocked') return `<span class="time off" style="display:flex;align-items:center;justify-content:center;" title="${esc(t('reservedCall'))}">${label}</span>`;
+    const data = `data-time="${g.time}" data-hours="${g.hours}" ${id ? `data-id="${esc(id)}"` : ''}`;
+    if (g.state === 'full') return `<button type="button" class="time wait" data-action="${action === 'book' ? 'book' : 'waitlistSlot'}" ${data}>${label}<small>${esc(t('waitlist'))}</small></button>`;
+    return `<button type="button" class="time ${g.state === 'short' ? 'short' : ''}" data-action="${action}" ${data} aria-pressed="false">${label}${g.state === 'short' ? `<small>${esc(hoursLabel(g.hours))}</small>` : ''}</button>`;
+}
 
-        const taken = seatsByMatch(await readSlots([['restaurant', r.name]]));
-        const today = damascusDateStr();
-        const now = damascusMinutes();
-        const html = matches.filter(m => {
-            if (m.date < today) return false;
-            if (m.date === today) {
-                const [h, min] = String(m.time).split(':').map(Number);
-                if (h * 60 + (min || 0) <= now) return false;
-            }
-            return true;
-        }).map(m => {
-            const booked = taken[m.id] || 0;
-            const capacity = Number(m.capacity) || 0;
-            const left = capacity - booked;
-            const title = `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
-            let spots, cls = 'match-card', action = '';
-            if (left <= 0) {
-                spots = `<button type="button" class="match-spots waitlist" data-action="waitlistMatch" data-date="${esc(m.date)}" data-time="${esc(m.time)}">⏳ ${esc(t('joinWaitlist'))}</button>`;
-                cls += ' full';
-            } else {
-                spots = left / (capacity || 1) <= 0.2
-                    ? `<span class="match-spots low">⚠️ ${esc(t('onlyLeft', { n: left }))}</span>`
-                    : `<span class="match-spots available">✅ ${esc(t('available'))}</span>`;
-                action = `data-action="selectMatch" data-id="${esc(m.id)}" role="button" tabindex="0"`;
-            }
-            return `
-            <div class="${cls}" ${action} data-title="${esc(title)}" data-date="${esc(m.date)}" data-time="${esc(m.time)}" data-left="${left}">
-                <div>
-                    <div class="match-teams">${esc(title)}</div>
-                    <div class="match-meta">
-                        <span>📅 ${esc(formatDate(m.date, LANG))}</span>
-                        <span dir="ltr">⏰ ${esc(formatTime12(m.time, LANG))}</span>
-                    </div>
-                </div>
-                ${spots}
-            </div>`;
-        }).join('');
-        $('time-grid').innerHTML = html || `<div class="grid-msg">${esc(t('noUpcomingMatches'))}</div>`;
+// Reads the restaurant and the day's bookings fresh, so a table taken (or a time
+// blocked) a minute ago counts.
+async function freshGrid() {
+    const { current: r, date, guests } = state;
+    const [snap, holds] = await Promise.all([getDoc(doc(db, 'restaurants', r.id)), readSlots([['restaurant', r.name], ['date', date]])]);
+    const latest = snap.exists() ? { ...r, ...snap.data() } : r;
+    if ((latest.closedDates || []).includes(date)) return null;
+    return gridFor(latest, date, guests, holds);
+}
+
+let gridRun = 0;
+async function updateTimeSlots() {
+    const run = ++gridRun;
+    state.time = '';
+    state.hours = 0;
+    updateSummary();
+    gridMessage(t('checking'));
+    try {
+        const grid = await freshGrid();
+        if (run !== gridRun) return; // the guest changed something meanwhile
+        if (!grid) return gridMessage(`${t('dayPaused')} ${t('pickAnotherDay')}`, 'error');
+        const open = grid.filter(g => g.state !== 'past');
+        if (!open.length) return gridMessage(t('noTimesLeft'));
+        // A long day starts with the times around the one the guest wants.
+        const target = timeToIndex(state.preferred || state.want.time);
+        const far = (g) => Math.abs(timeToIndex(g.time) - target);
+        const few = open.length > 12 && !state.allTimes;
+        const list = few ? [...open].sort((a, b) => far(a) - far(b)).slice(0, 9).sort((a, b) => timeToIndex(a.time) - timeToIndex(b.time)) : open;
+        $('time-grid').innerHTML = list.map(g => timeButton(g)).join('') +
+            (few ? `<button type="button" class="link all-times" data-action="allTimes">${esc(t('allTimes'))}</button>` : '') +
+            (list.some(g => g.state === 'short') ? `<p class="grid-hint">${esc(t('shortHint'))}</p>` : '') +
+            (list.some(g => g.state === 'full') ? `<p class="grid-hint">${esc(t('waitlistHint'))}</p>` : '') +
+            (list.some(g => g.state === 'blocked') ? `<p class="grid-hint">${esc(t('someReserved'))}</p>` : '');
+        const want = state.preferred && $('time-grid').querySelector(`[data-action="selectSlot"][data-time="${state.preferred}"]`);
+        if (want) selectSlot(want);
     } catch (e) {
         console.error(e);
-        gridMessage(esc(t('networkError')), 'error');
+        if (run === gridRun) gridMessage(t('networkError'), 'error');
+    }
+}
+
+function selectSlot(el) {
+    document.querySelectorAll('#time-grid .time').forEach(d => { d.classList.remove('selected'); if (d.hasAttribute('aria-pressed')) d.setAttribute('aria-pressed', 'false'); });
+    el.classList.add('selected');
+    el.setAttribute('aria-pressed', 'true');
+    state.time = el.dataset.time;
+    state.preferred = state.time;
+    state.hours = Number(el.dataset.hours) || state.settings.duration;
+    updateSummary();
+}
+
+// ── EVENTS (fan zones) ──
+async function loadMatchCards() {
+    const r = state.current;
+    gridMessage(t('loadingMatches'));
+    try {
+        const [snap, holds] = await Promise.all([getDocs(collection(db, 'restaurants', r.id, 'matches')), readSlots([['restaurant', r.name]])]);
+        if (state.current !== r) return;
+        const today = damascusDateStr(), now = damascusMinutes();
+        const taken = seatsByMatch(holds);
+        const upcoming = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(m => {
+            if (m.date !== today) return m.date > today;
+            const [h, min] = String(m.time).split(':').map(Number);
+            return h * 60 + (min || 0) > now;
+        }).sort((a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date)));
+        if (!upcoming.length) return gridMessage(t('noUpcomingMatches'));
+        $('time-grid').innerHTML = upcoming.map(m => {
+            const capacity = Number(m.capacity) || 0;
+            const left = capacity - (taken[m.id] || 0);
+            const title = `${m.emoji || ''} ${m.team1 || ''}${m.team2 ? ` ${t('vs')} ${m.team2}` : ''}`.trim();
+            const info = `<span><b>${esc(title)}</b><span>${esc(dayText(m.date))}${sep}${esc(timeText(m.time))}</span></span>`;
+            if (left <= 0) {
+                return `<div class="event">${info}<button type="button" class="btn btn-quiet" data-action="waitlistMatch" data-date="${esc(m.date)}" data-time="${esc(m.time)}">${esc(t('joinWaitlist'))}</button></div>`;
+            }
+            const low = left / (capacity || 1) <= 0.2;
+            return `<button type="button" class="event" data-action="selectMatch" aria-pressed="false" data-id="${esc(m.id)}" data-title="${esc(title)}" data-date="${esc(m.date)}" data-time="${esc(m.time)}" data-left="${left}">${info}<span class="left ${low ? 'low' : ''}">${esc(low ? t('onlyLeft', { n: left }) : t('available'))}</span></button>`;
+        }).join('');
+    } catch (e) {
+        console.error(e);
+        gridMessage(t('networkError'), 'error');
     }
 }
 
 function selectMatch(el) {
-    document.querySelectorAll('.match-card').forEach(c => c.classList.remove('selected'));
+    document.querySelectorAll('button.event').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-pressed', 'false'); });
     el.classList.add('selected');
-    state.match = { id: el.dataset.id, name: el.dataset.title };
+    el.setAttribute('aria-pressed', 'true');
+    state.match = { id: el.dataset.id, name: el.dataset.title, left: Number(el.dataset.left) || 1 };
+    state.date = el.dataset.date;
     state.time = el.dataset.time;
     state.hours = 3;
-    $('date').value = el.dataset.date;
-    const left = parseInt(el.dataset.left, 10) || 1;
-    const max = Math.min(left, state.settings.maxParty);
-    $('persons').max = max;
-    if (parseInt($('persons').value, 10) > max) $('persons').value = 1;
-    // Fan zones pick the number of seats after the match.
-    show('date-persons-row', true, 'flex');
-    $('date').disabled = true;
-}
-
-async function updateTimeSlots() {
-    if (state.settings.venueType === 'fanzone') return;
-    state.time = '';
-    const date = $('date').value;
-    const guests = Math.max(1, parseInt($('persons').value, 10) || 2);
-    const r = state.current;
-
-    if (guests > state.settings.maxParty) {
-        $('persons').value = state.settings.maxParty;
-        return gridMessage(esc(t('partyTooBig', { n: state.settings.maxParty })), 'error');
-    }
-    if (!date) return gridMessage(esc(t('pickDate')));
-    const today = damascusDateStr();
-    if (date < today) return gridMessage(`⚠️ ${esc(t('pastDate'))}`, 'error');
-    if ((r.closedDates || []).includes(date)) {
-        return gridMessage(`🚫 ${esc(t('dayPaused'))}<br><span class="grid-msg-sub">${esc(t('pickAnotherDay'))}</span>`, 'error');
-    }
-    gridMessage(esc(t('checking')));
-
-    try {
-        // Re-read the restaurant so blocks a manager added a minute ago count.
-        const fresh = await getDoc(doc(db, 'restaurants', r.id));
-        const latest = fresh.exists() ? fresh.data() : r;
-        if ((latest.closedDates || []).includes(date)) {
-            return gridMessage(`🚫 ${esc(t('dayPaused'))}<br><span class="grid-msg-sub">${esc(t('pickAnotherDay'))}</span>`, 'error');
-        }
-        const blocked = (latest.blockedSlots && latest.blockedSlots[date]) || [];
-        const holds = await readSlots([['restaurant', r.name], ['date', date]]);
-        const grid = computeTimeGrid({
-            settings: state.settings, groupSize: guests, holds, blocked,
-            isToday: date === today, nowMinutes: damascusMinutes(),
-        });
-        if ($('date').value !== date) return; // the guest changed the date meanwhile
-
-        if (!grid.some(g => g.state !== 'past')) return gridMessage(esc(t('noTimesLeft')));
-        let html = '', anyFull = false, anyBlocked = false;
-        grid.forEach(g => {
-            const label = esc(formatTime12(g.time, LANG));
-            if (g.state === 'past') {
-                html += `<div class="time-slot disabled" aria-disabled="true">${label}</div>`;
-            } else if (g.state === 'blocked') {
-                anyBlocked = true;
-                html += `<div class="time-slot disabled" title="${esc(t('reservedCall'))}" aria-disabled="true">—</div>`;
-            } else if (g.state === 'full') {
-                anyFull = true;
-                html += `<button type="button" class="time-slot slot-full" data-action="waitlistSlot" data-time="${g.time}" data-hours="${g.hours}" title="${esc(t('joinWaitlist'))}">${label}<br>⏳</button>`;
-            } else {
-                html += `<button type="button" class="time-slot ${g.state === 'short' ? 'warning' : ''}" data-action="selectSlot" data-time="${g.time}" data-hours="${g.hours}">${label}</button>`;
-            }
-        });
-        $('time-grid').innerHTML = html;
-        if (grid.some(g => g.state === 'short')) appendGridNote('grid-hint', esc(t('shortHint')));
-        if (anyFull) appendGridNote('grid-hint', t('waitlistHint'));
-        if (anyBlocked) appendGridNote('grid-notice', esc(t('someReserved')));
-    } catch (e) {
-        console.error(e);
-        gridMessage(`⚠️ ${esc(t('networkError'))}`, 'error');
-    }
-}
-
-function appendGridNote(cls, html) {
-    const el = document.createElement('div');
-    el.className = cls;
-    el.innerHTML = html;
-    $('time-grid').appendChild(el);
-}
-
-function selectSlot(el) {
-    document.querySelectorAll('.time-slot').forEach(d => d.classList.remove('selected'));
-    el.classList.add('selected');
-    state.time = el.dataset.time;
-    state.hours = Number(el.dataset.hours) || state.settings.duration;
+    const max = Math.min(state.match.left, state.settings.maxParty);
+    if (state.guests > max) { state.guests = max; notify(t('onlyLeft', { n: max })); }
+    renderSizes();
+    updateSummary();
 }
 
 const endTime = (start, hours) => indexToTime(Math.min(48, timeToIndex(start) + Math.round(hours * 2)));
-const hoursLabel = (h) => (h === 1 ? t('oneHour') : t('nHours', { n: h }));
+const hoursLabel = (h) => (h === 1 ? t('oneHour') : h === 2 && S.twoHours ? S.twoHours : t('nHours', { n: h }));
 
-function goToReview() {
-    const name = $('name').value.trim();
-    if (!name) return alert(t('enterName'));
-    const phone = checkPhone($('phone-code').value, $('phone').value);
-    if (!phone.ok) return alert(t(phone.reason === 'syria' ? 'badSyrianPhone' : 'badPhone'));
-    if (!$('date').value) return alert(t('pickDate'));
-    if (!state.time) return alert(t(state.settings.venueType === 'fanzone' ? 'pickMatch' : 'pickTime'));
-    const guests = parseInt($('persons').value, 10) || 0;
-    const max = Math.min(state.settings.maxParty, parseInt($('persons').max, 10) || state.settings.maxParty);
-    if (guests < 1 || guests > max) return alert(t('partyTooBig', { n: max }));
-
-    state.fullPhone = phone.full;
-    $('rev-loc').textContent = L.name(state.current) + (state.match ? ` · ${state.match.name}` : '');
-    $('rev-name').textContent = name;
-    $('rev-phone-display').textContent = '+' + phone.full;
-    $('rev-time-display').textContent = `${formatDate($('date').value, LANG, { weekday: 'long', day: 'numeric', month: 'long' })}, ` +
-        `${formatTime12(state.time, LANG)} – ${formatTime12(endTime(state.time, state.hours), LANG)}`;
-    $('rev-guests').textContent = guests;
-    $('rev-duration').textContent = hoursLabel(state.hours);
-    const note = $('note').value.trim();
-    show('rev-note-row', !!note, 'block');
-    $('rev-note').textContent = note;
-    switchStep('step2');
+function summaryHtml() {
+    const { time, date, guests, match, hours } = state;
+    if (!time) return `${esc(guestsText(guests))}${isFan(state.current) ? '' : sep + esc(dayText(date, true))}<span>${esc(t(isFan(state.current) ? 'pickMatch' : 'pickTime'))}</span>`;
+    const line = `${esc(dayText(date, true))}${sep}${esc(timeText(time))}${sep}${esc(guestsText(guests))}`;
+    return `${line}<span>${esc(match ? match.name : t('until', { time: timeText(endTime(time, hours)) }))}</span>`;
 }
+function updateSummary() { if (state.current) $('book-sum').innerHTML = summaryHtml(); }
+
+// Points at the first thing missing.
+function complain(id, text) {
+    notify(text);
+    const el = $(id);
+    if (el.classList.contains('input')) {
+        el.classList.add('bad');
+        el.addEventListener('input', () => el.classList.remove('bad'), { once: true });
+        el.focus();
+    }
+    el.scrollIntoView({ block: 'center' });
+}
+const phoneProblem = (p) => t(p.reason === 'syria' ? 'badSyrianPhone' : 'badPhone');
 
 async function submitBooking() {
-    const btn = $('btn-confirm-final');
-    btn.disabled = true;
     const r = state.current;
-    const resRef = doc(collection(db, 'reservations'));   // id made here, used as the private booking code
-    const booking = {
-        restaurant: r.name,
-        name: $('name').value.trim().slice(0, 80),
-        phone: state.fullPhone,
-        date: $('date').value,
-        time: state.time,
-        persons: parseInt($('persons').value, 10),
-        duration: state.hours || state.settings.duration,
-        status: 'Pending',
-        lang: LANG,
-        createdAt: serverTimestamp(),
-    };
-    const note = $('note').value.trim().slice(0, 300);
-    if (note) booking.note = note;
-    if (state.match) {
-        booking.matchId = state.match.id;
-        booking.matchName = state.match.name.slice(0, 120);
-        booking.venueType = 'fanzone';
-    }
+    const fan = isFan(r);
+    if (!state.time) return complain('times-label', t(fan ? 'pickMatch' : 'pickTime'));
+    const name = $('name').value.trim();
+    if (!name) return complain('name', t('enterName'));
+    const phone = checkPhone($('phone-code').value, $('phone').value);
+    if (!phone.ok) return complain('phone', phoneProblem(phone));
+
+    const btn = $('btn-send');
+    btn.disabled = true;
+    btn.textContent = t('sending');
+    const ready = () => { btn.disabled = false; btn.textContent = t('sendBooking'); };
     try {
+        // Someone may have taken the last table while the form was being filled in.
+        if (!fan) {
+            const grid = await freshGrid();
+            const g = grid && grid.find(x => x.time === state.time);
+            if (!g || (g.state !== 'ok' && g.state !== 'short')) {
+                ready();
+                await updateTimeSlots();
+                return complain('times-label', t('justTaken'));
+            }
+            if (g.hours < state.hours) { state.hours = g.hours; updateSummary(); }
+        }
+        const resRef = doc(collection(db, 'reservations'));   // id made here, used as the private booking code
+        const booking = {
+            restaurant: r.name,
+            name: name.slice(0, 80),
+            phone: phone.full,
+            date: state.date,
+            time: state.time,
+            persons: state.guests,
+            duration: state.hours || state.settings.duration,
+            status: 'Pending',
+            lang: LANG,
+            createdAt: serverTimestamp(),
+        };
+        const note = $('note').value.trim().slice(0, 300);
+        if (note) booking.note = note;
+        if (state.match) {
+            booking.matchId = state.match.id;
+            booking.matchName = state.match.name.slice(0, 120);
+            booking.venueType = 'fanzone';
+        }
         const slotId = await slotIdFor(resRef.id);
         booking.slotId = slotId;
         const batch = writeBatch(db);
@@ -727,14 +822,19 @@ async function submitBooking() {
         await batch.commit();
 
         saveBookingId(resRef.id);
-        const link = bookingLink(resRef.id);
-        $('booking-link').value = link;
+        $('booking-link').value = bookingLink(resRef.id);
         $('booking-code').textContent = resRef.id;
-        switchStep('step3');
+        $('copy-link-btn').textContent = t('copy');
+        $('done-sum').innerHTML = `${esc(L.name(r))}<br>${esc(dayText(state.date, true))}${sep}${esc(timeText(state.time))}${sep}${esc(guestsText(state.guests))}${state.match ? `<br>${esc(state.match.name)}` : ''}`;
+        show('step1', false);
+        show('step3', true, 'block');
+        window.scrollTo(0, 0);
+        $('sent-title').focus({ preventScroll: true });
+        loadHolds().then(renderList);
     } catch (e) {
         console.error(e);
-        alert(t('bookingFailed'));
-        btn.disabled = !$('policy-check').checked;
+        notify(t('bookingFailed'));
+        ready();
     }
 }
 
@@ -762,7 +862,7 @@ function forgetBookingId(id) {
 function addBookingFromInput() {
     const raw = $('booking-code-input').value.trim();
     const m = raw.match(/[?&]booking=([A-Za-z0-9]{20})/) || raw.match(/^([A-Za-z0-9]{20})$/);
-    if (!m) return alert(t('badBookingCode'));
+    if (!m) return notify(t('badBookingCode'));
     saveBookingId(m[1]);
     $('booking-code-input').value = '';
     renderMyBookings();
@@ -772,10 +872,10 @@ async function renderMyBookings() {
     const list = $('user-bookings-list');
     const ids = savedBookingIds();
     if (!ids.length) {
-        list.innerHTML = `<p class="list-empty small">${esc(t('noSavedBookings'))}</p>`;
+        list.innerHTML = `<img class="empty-art" src="img/logo-mark.png" alt=""><p class="list-empty">${esc(t('noSavedBookings'))}</p>`;
         return;
     }
-    list.innerHTML = `<div class="list-empty small">${esc(t('loadingBookings'))}</div>`;
+    list.innerHTML = `<div class="list-empty">${esc(t('loadingBookings'))}</div>`;
     const today = damascusDateStr();
     const cards = await Promise.all(ids.map(async (id) => {
         try {
@@ -786,50 +886,48 @@ async function renderMyBookings() {
             const title = r ? L.name(r) : d.restaurant;
             const cancelled = d.archived || d.status === 'Declined' || d.status === 'Cancelled';
             const past = d.date < today;
-            let status, color;
-            if (d.archived) { status = t('statusCancelled'); color = '#7F8C8D'; }
-            else if (d.status === 'Declined') { status = t('statusDeclined'); color = '#C0392B'; }
-            else if (d.status === 'Accepted' || d.status === 'Seated' || d.status === 'Finished') { status = t('statusConfirmed'); color = '#27AE60'; }
-            else if (d.status === 'No-Show') { status = t('statusNoShow'); color = '#C0392B'; }
-            else { status = t('statusPending'); color = '#E67E22'; }
+            let status, cls = 'no';
+            if (d.archived) status = t('statusCancelled');
+            else if (d.status === 'Declined') status = t('statusDeclined');
+            else if (['Accepted', 'Seated', 'Finished'].includes(d.status)) { status = t('statusConfirmed'); cls = 'ok'; }
+            else if (d.status === 'No-Show') status = t('statusNoShow');
+            else { status = t('statusPending'); cls = ''; }
 
             let action = '';
             if (!cancelled && !past && (d.status === 'Pending' || d.status === 'Accepted')) {
-                action = `<button type="button" class="btn-cancel-user" data-action="cancelBooking" data-id="${id}">${esc(t('cancelBooking'))}</button>`;
+                action = `<button type="button" class="btn btn-quiet" data-action="cancelBooking" data-id="${id}">${esc(t('cancelBooking'))}</button>`;
             } else if (!cancelled && past && ['Accepted', 'Seated', 'Finished'].includes(d.status)) {
                 action = d.isReviewed
-                    ? `<p class="my-rating">⭐ ${esc(t('yourRating', { n: d.rating }))}</p>`
-                    : `<button type="button" class="btn-review" data-action="openReview" data-id="${id}" data-title="${esc(title)}">⭐ ${esc(t('leaveReview'))}</button>`;
+                    ? `<span>${esc(t('yourRating', { n: d.rating }))}</span>`
+                    : `<button type="button" class="btn btn-gold" data-action="openReview" data-id="${id}" data-title="${esc(title)}">${esc(t('leaveReview'))}</button>`;
             }
             return `
-            <div class="my-booking-card">
-                <h3>${esc(title)}</h3>
-                ${d.matchName ? `<p>🏟 ${esc(d.matchName)}</p>` : ''}
-                <p>📅 ${esc(formatDate(d.date, LANG, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))} · <span dir="ltr">${esc(formatTime12(d.time, LANG))}</span></p>
-                <p>👤 ${esc(t('nGuests', { n: d.persons }))}</p>
-                <p>${esc(t('status'))}: <strong style="color:${color}">${esc(status)}</strong></p>
-                ${action}
-                <button type="button" class="btn-link-small" data-action="forgetBooking" data-id="${id}">${esc(t('removeFromDevice'))}</button>
-            </div>`;
+            <article class="ticket">
+                <div class="ticket-top"><h3>${esc(title)}</h3><span class="status ${cls}">${esc(status)}</span></div>
+                ${d.matchName ? `<p>${esc(d.matchName)}</p>` : ''}
+                <p>${esc(dayText(d.date, true))}${sep}${esc(timeText(d.time))}</p>
+                <p class="muted">${esc(guestsText(d.persons))}</p>
+                <div class="ticket-actions">${action}<button type="button" class="link" data-action="forgetBooking" data-id="${id}">${esc(t('removeFromDevice'))}</button></div>
+            </article>`;
         } catch (e) {
             // No connection (or a Firestore hiccup): keep the code. It is the guest's
             // only way back to this booking. Only a missing booking is dropped (above).
             console.warn(e);
-            return `<div class="my-booking-card"><p>${esc(t('networkError'))}</p></div>`;
+            return `<div class="ticket"><p>${esc(t('networkError'))}</p></div>`;
         }
     }));
     const html = cards.join('');
-    list.innerHTML = html || `<p class="list-empty small">${esc(t('noSavedBookings'))}</p>`;
+    list.innerHTML = html || `<img class="empty-art" src="img/logo-mark.png" alt=""><p class="list-empty">${esc(t('noSavedBookings'))}</p>`;
 }
 
 async function cancelBooking(id) {
     if (!confirm(t('confirmCancel'))) return;
     try {
         await updateDoc(doc(db, 'reservations', id), { archived: true, cancelledBy: 'guest', cancelledAt: serverTimestamp() });
-        alert(t('cancelled'));
+        notify(t('cancelled'));
     } catch (e) {
         console.error(e);
-        alert(t('cancelFailed'));
+        notify(t('cancelFailed'));
     }
     renderMyBookings();
 }
@@ -837,13 +935,21 @@ async function cancelBooking(id) {
 function openReview(el) {
     $('review-booking-id').value = el.dataset.id;
     $('review-res-name').textContent = el.dataset.title;
+    setRating(5);
     openModal('review-modal');
 }
 
 function closeReview() {
     closeModal('review-modal');
     $('review-text').value = '';
-    $('review-rating').value = '5';
+}
+
+function setRating(n) {
+    $('review-rating').value = String(n);
+    document.querySelectorAll('#rate button').forEach(b => {
+        b.classList.toggle('on', Number(b.dataset.n) <= n);
+        b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n));
+    });
 }
 
 async function submitReview() {
@@ -855,12 +961,12 @@ async function submitReview() {
             reviewText: $('review-text').value.trim().slice(0, 500),
             reviewDate: serverTimestamp(),
         });
-        alert(t('thanksReview'));
+        notify(t('thanksReview'));
         closeReview();
         renderMyBookings();
     } catch (e) {
         console.error(e);
-        alert(t('reviewFailed'));
+        notify(t('reviewFailed'));
     }
 }
 
@@ -871,14 +977,14 @@ function openWaitlist(date, time, persons, hours) {
     const r = state.current;
     state.waitlist = { date, time, persons, hours };
     $('wl-slot-display').textContent = t('waitlistSlot', {
-        place: L.name(r), date: formatDate(date, LANG), time: formatTime12(time, LANG), n: persons,
+        place: L.name(r), date: dayText(date, true), time: timeText(time), guests: guestsText(persons),
     });
     $('wl-name').value = $('name').value || '';
     $('wl-phone').value = $('phone').value || '';
     $('wl-code').value = $('phone-code').value;
+    show('wl-form', true, 'block');
     show('wl-success', false);
     const btn = $('wl-submit-btn');
-    btn.style.display = 'block';
     btn.disabled = false;
     btn.textContent = t('addToWaitlist');
     openModal('waitlist-modal');
@@ -886,9 +992,9 @@ function openWaitlist(date, time, persons, hours) {
 
 async function submitWaitlist() {
     const name = $('wl-name').value.trim();
-    if (!name) return alert(t('enterName'));
+    if (!name) return complain('wl-name', t('enterName'));
     const phone = checkPhone($('wl-code').value, $('wl-phone').value);
-    if (!phone.ok) return alert(t(phone.reason === 'syria' ? 'badSyrianPhone' : 'badPhone'));
+    if (!phone.ok) return complain('wl-phone', phoneProblem(phone));
     const btn = $('wl-submit-btn');
     btn.textContent = t('adding');
     btn.disabled = true;
@@ -906,11 +1012,11 @@ async function submitWaitlist() {
             lang: LANG,
             createdAt: serverTimestamp(),
         });
-        btn.style.display = 'none';
+        show('wl-form', false);
         show('wl-success', true, 'block');
     } catch (e) {
         console.error(e);
-        alert(t('waitlistFailed'));
+        notify(t('waitlistFailed'));
         btn.textContent = t('addToWaitlist');
         btn.disabled = false;
     }
@@ -925,9 +1031,9 @@ function openJoinUs() {
     $('join-type').value = 'Restaurant';
     $('join-city').value = 'Damascus';
     $('join-code').value = '963';
+    show('join-form', true, 'block');
     show('join-success', false);
     const btn = $('join-submit-btn');
-    btn.style.display = 'block';
     btn.textContent = t('sendRequest');
     btn.disabled = false;
     openModal('join-modal');
@@ -936,11 +1042,11 @@ function openJoinUs() {
 async function submitJoinRequest() {
     const v = (id) => $(id).value.trim();
     const name = v('join-name'), nameAr = v('join-name-ar');
-    if (!name && !nameAr) return alert(t('enterBusiness'));
-    if (!v('join-location')) return alert(t('enterArea'));
-    if (!v('join-owner')) return alert(t('enterOwner'));
+    if (!name && !nameAr) return complain(LANG === 'ar' ? 'join-name-ar' : 'join-name', t('enterBusiness'));
+    if (!v('join-location')) return complain('join-location', t('enterArea'));
+    if (!v('join-owner')) return complain('join-owner', t('enterOwner'));
     const phone = checkPhone($('join-code').value, v('join-phone'));
-    if (!phone.ok) return alert(t(phone.reason === 'syria' ? 'badSyrianPhone' : 'badPhone'));
+    if (!phone.ok) return complain('join-phone', phoneProblem(phone));
 
     const btn = $('join-submit-btn');
     btn.textContent = t('sending');
@@ -954,72 +1060,56 @@ async function submitJoinRequest() {
             email: v('join-email').slice(0, 150), message: v('join-message').slice(0, 1000),
             status: 'pending', lang: LANG, createdAt: serverTimestamp(),
         });
-        btn.style.display = 'none';
+        show('join-form', false);
         show('join-success', true, 'block');
     } catch (e) {
         console.error(e);
-        alert(t('requestFailed'));
+        notify(t('requestFailed'));
         btn.textContent = t('sendRequest');
         btn.disabled = false;
     }
 }
 
 // ==========================================
-// ICONS
-// ==========================================
-const svg = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
-const ICONS = {
-    pin: svg('<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>'),
-    clock: svg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
-    price: svg('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
-    food: svg('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
-    phone: svg('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>'),
-};
-
-// ==========================================
 // WIRING
 // ==========================================
 const byId = (el) => state.restaurants.find(r => r.id === el.dataset.id);
+const toList = () => $('home-title').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 
 bindActions({
-    goHome: () => { if (state.profileId) closeProfile(); goHome(); },
-    openManage: () => { if (state.profileId) closeProfile(); openManage(); },
-    openSearch: () => { openModal('search-modal'); setNav('nav-search'); },
-    closeSearch: () => { closeModal('search-modal'); goHome(); },
+    goHome: (el, e) => { e.preventDefault(); if (state.profileId) hideProfile(); goHome(); },
+    openManage: () => { if (state.profileId) hideProfile(); openManage(); },
+    openSearch: () => { openModal('search-modal'); $('search-input').focus({ preventScroll: true }); },
+    closeSearch: () => { closeModal('search-modal'); if (!$('home-page').classList.contains('active-section')) goHome(); toList(); },
     openJoinUs,
     closeJoinUs: () => closeModal('join-modal'),
     submitJoinRequest,
-    heroSearch: () => { heroSearch(); document.querySelector('.container').scrollIntoView({ behavior: 'smooth' }); },
+    findTable: async () => { await finderChanged(); toList(); },
     filterCuisine: (el) => {
-        const already = el.classList.contains('active');
-        document.querySelectorAll('.hero-pill').forEach(p => p.classList.remove('active'));
-        if (already) { renderList(state.restaurants); return; }
-        el.classList.add('active');
-        renderList(state.restaurants.filter(r => r.cuisine === el.dataset.cuisine));
-        goHome();
+        document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === el));
+        const c = el.dataset.cuisine;
+        state.shown = state.restaurants.filter(r => c === '' || (c === '__events' ? isFan(r) : r.cuisine === c && !isFan(r)));
+        renderList();
     },
     openProfile: (el, e) => { e.preventDefault(); openProfile(el.dataset.id); },
-    closeProfile: () => closeProfile(),
-    book: (el) => { const r = byId(el); if (r) openBooking(r); },
-    thumb: (el) => {
-        const i = Number(el.dataset.index);
-        $('profile-hero-img').style.backgroundImage = bgUrl(state.profilePhotos[i]);
-        document.querySelectorAll('.gallery-thumb').forEach(tb => tb.classList.toggle('active', tb === el));
-        openImgViewer(state.profilePhotos, i);
-    },
+    closeProfile,
+    book: (el) => { const r = byId(el); if (r) openBooking(r, el.dataset.time || ''); },
+    toMenu: () => $('profile-menu-section').scrollIntoView({ behavior: 'smooth' }),
+    thumb: (el) => openImgViewer(state.profilePhotos, Number(el.dataset.index)),
     heroPhoto: () => { if (state.profilePhotos?.length) openImgViewer(state.profilePhotos, 0); },
     menuImg: (el) => openImgViewer(state.menuPhotos, Number(el.dataset.index)),
     closeImgViewer,
     viewerPrev: () => viewerNav(-1),
     viewerNext: () => viewerNav(1),
+    pickSize: (el) => pickSize(Number(el.dataset.n)),
+    pickDay: (el) => pickDay(el.dataset.date),
+    allTimes: () => { state.allTimes = true; state.preferred = state.time || state.preferred; updateTimeSlots(); },
     selectSlot,
     selectMatch,
-    waitlistSlot: (el) => openWaitlist($('date').value, el.dataset.time, parseInt($('persons').value, 10) || 2, Number(el.dataset.hours) || 2),
-    waitlistMatch: (el) => openWaitlist(el.dataset.date, el.dataset.time, 1, 3),
+    waitlistSlot: (el) => openWaitlist(state.date, el.dataset.time, state.guests, Number(el.dataset.hours) || 2),
+    waitlistMatch: (el) => openWaitlist(el.dataset.date, el.dataset.time, state.guests, 3),
     closeWaitlist: () => closeModal('waitlist-modal'),
     submitWaitlist,
-    goToReview,
-    backToStep1: () => switchStep('step1'),
     submitBooking,
     copyLink: async () => {
         const input = $('booking-link');
@@ -1031,25 +1121,19 @@ bindActions({
     forgetBooking: (el) => { forgetBookingId(el.dataset.id); renderMyBookings(); },
     openReview,
     closeReview,
+    rate: (el) => setRating(Number(el.dataset.n)),
     submitReview,
     closeModalBg: (el, e) => { if (e.target === el) closeModal(el.id); },
     saveLang: (el) => { try { localStorage.setItem('tawelty_lang', el.dataset.lang); } catch { /* private mode */ } },
 });
 
-// Inputs that react as you type or change them.
-$('hero-search-input').addEventListener('input', heroSearch);
-$('hero-search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { heroSearch(); document.querySelector('.container').scrollIntoView({ behavior: 'smooth' }); } });
+['f-day', 'f-time', 'f-guests'].forEach(id => $(id).addEventListener('change', finderChanged));
 $('search-input').addEventListener('input', applyFilters);
+$('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { closeModal('search-modal'); toList(); } });
 ['filter-city', 'filter-cuisine', 'filter-price'].forEach(id => $(id).addEventListener('change', applyFilters));
-$('date').addEventListener('change', updateTimeSlots);
-$('persons').addEventListener('change', updateTimeSlots);
-$('policy-check').addEventListener('change', () => { $('btn-confirm-final').disabled = !$('policy-check').checked; });
+$('date').addEventListener('change', () => pickDay($('date').value));
+$('sizes').addEventListener('change', (e) => { if (e.target.id === 'size-more') pickSize(Number(e.target.value)); });
 $('booking-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addBookingFromInput(); });
-document.addEventListener('keydown', (e) => {
-    // role="button" match cards respond to Enter and Space like buttons.
-    const el = e.target.closest && e.target.closest('[role="button"][data-action]');
-    if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); }
-});
 
 fillCountrySelects(LANG);
 setupViewer();

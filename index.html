@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Tawelty - Restaurant Reservations in Damascus</title>
     <meta name="description" content="Book a table at the best restaurants in Damascus. Free online booking requests, confirmed by the restaurant on WhatsApp.">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -12,7 +12,7 @@
     <link rel="alternate" hreflang="x-default" href="https://taweltysy.com/">
 
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1A1714">
+    <meta name="theme-color" content="#F8F6F2">
     <link rel="apple-touch-icon" href="img/icon-192.png">
     <link rel="icon" href="img/icon-192.png">
 
@@ -28,430 +28,223 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="preload" as="image" href="img/hero-damascus.webp">
-    <link rel="stylesheet" href="css/customer-en.css">
-    <link rel="stylesheet" href="css/shared.css">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&family=Amiri:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/site.css">
 
     <script type="module" src="js/app.js"></script>
     <script type="module" src="js/sw-register.js"></script>
 </head>
 <body>
 
-    <!-- TOP NAV -->
-    <header class="top-nav">
-        <a href="index.html" data-action="goHome" class="nav-logo">Tawelty<span>.</span></a>
-        <nav class="nav-links" aria-label="Site menu">
-            <a href="#join" data-action="openJoinUs" class="nav-item">🤝 Join Us</a>
-            <a href="index_ar.html" data-action="saveLang" data-lang="ar" class="nav-item" hreflang="ar" lang="ar">العربية 🇸🇾</a>
+    <!-- HEADER -->
+    <header class="site-head">
+        <nav class="head-links" aria-label="Site menu">
+            <div><button type="button" data-action="openJoinUs">Join us</button></div>
+            <div><span class="wide"><button type="button" class="nav-tab active" data-nav="home" data-action="goHome">Tables</button><button type="button" class="nav-tab" data-nav="search" data-action="openSearch">Search</button><button type="button" class="nav-tab" data-nav="manage" data-action="openManage">My bookings</button></span><a href="index_ar.html" data-action="saveLang" data-lang="ar" hreflang="ar" lang="ar">العربية</a></div>
         </nav>
+        <a href="index.html" class="brand" data-action="goHome"><img src="img/logo.png" alt="Tawelty" width="232" height="145"></a>
     </header>
 
-    <!-- HERO -->
-    <div class="hero hero-container">
-        <div class="hero-eyebrow">Premium Reservations · Damascus</div>
-        <h1>Tawelty</h1>
-        <p class="hero-sub">Discover and book the finest restaurants in Damascus</p>
-
-        <div class="hero-search" role="search">
-            <div class="hero-search-field">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" id="hero-search-input" placeholder="Restaurant, cuisine, or area…" aria-label="Restaurant, cuisine, or area…" />
+    <!-- FINDER -->
+    <div class="hero" id="hero">
+        <div class="hero-copy">
+            <h1>Reserve your table<br>in Damascus</h1>
+            <div class="finder">
+                <div class="finder-row">
+                    <div class="finder-cell"><label for="f-day">Day</label><select id="f-day"></select></div>
+                    <div class="finder-cell"><label for="f-time">Time</label><select id="f-time"></select></div>
+                    <div class="finder-cell"><label for="f-guests">Guests</label><select id="f-guests"></select></div>
+                </div>
+                <button type="button" class="btn btn-gold" data-action="findTable">Find a table</button>
             </div>
-            <button type="button" class="hero-search-btn" data-action="heroSearch">Search</button>
         </div>
-
-        <div class="hero-pills" id="hero-pills" hidden></div>
+        <!-- The photo set in the admin page. Shown on laptops. -->
+        <div class="hero-photo" id="hero-photo"></div>
     </div>
 
-    <!-- TRUST BAR -->
-    <div class="trust-bar" id="trust-bar">
-        <div class="trust-item">
-            <div class="trust-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            </div>
-            <div class="trust-text">
-                <div class="trust-num" id="trust-count">—</div>
-                <div class="trust-label" id="trust-count-label">Restaurants</div>
-            </div>
-        </div>
-        <div class="trust-item">
-            <div class="trust-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            </div>
-            <div class="trust-text">
-                <div class="trust-num">24/7</div>
-                <div class="trust-label">Online requests</div>
-            </div>
-        </div>
-        <div class="trust-item">
-            <div class="trust-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            </div>
-            <div class="trust-text">
-                <div class="trust-num">WhatsApp</div>
-                <div class="trust-label">Restaurant confirms</div>
-            </div>
-        </div>
-        <div class="trust-item">
-            <div class="trust-icon">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            </div>
-            <div class="trust-text">
-                <div class="trust-num">Free</div>
-                <div class="trust-label">No booking fees</div>
-            </div>
-        </div>
-    </div>
+    <main class="wrap">
 
-    <main class="container">
-
-        <!-- HOME PAGE -->
+        <!-- RESTAURANT LIST -->
         <section id="home-page" class="page-section active-section" aria-labelledby="home-title">
-            <div class="section-header">
-                <h2 class="section-title" id="home-title">Available Restaurants</h2>
-                <button type="button" class="section-link" data-action="openSearch" style="background:none;border:none;font:inherit;color:var(--gold-dark);">Filter →</button>
-            </div>
-            <div id="loader-main" class="loader-wrap">Loading restaurants…</div>
-            <div id="restaurant-list-container" class="grid"></div>
+            <div class="list-head"><h2 id="home-title">Restaurants</h2><button type="button" class="link" data-action="openSearch">Filter</button></div>
+            <div class="chips" id="hero-pills" hidden></div>
+            <div id="restaurant-list-container" class="grid" aria-live="polite"><p class="list-empty">Loading restaurants…</p></div>
         </section>
 
-        <!-- BOOKING PAGE -->
+        <!-- BOOKING -->
         <section id="booking-page" class="page-section">
-            <div class="form-box">
-                <button type="button" class="form-back" data-action="goHome">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                    Back to Restaurants
-                </button>
-                <h2 id="selected-restaurant-title">Book a Table</h2>
-
-                <!-- STEP 1 -->
+            <div class="narrow">
                 <div id="step1">
-                    <label for="name">Full Name</label>
-                    <input type="text" class="input-field" id="name" placeholder="First and Last Name" autocomplete="name" maxlength="80">
-
-                    <label for="phone">Phone Number (WhatsApp)</label>
-                    <div class="phone-group">
-                        <select id="phone-code" class="code-select" aria-label="Country code"></select>
-                        <input type="tel" class="input-field" id="phone" placeholder="09…" autocomplete="tel-national" inputmode="tel" style="margin-bottom:0; flex:1;">
+                    <div class="book-head">
+                        <button type="button" class="back" data-action="goHome" aria-label="Back"><svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+                        <div><h1 id="selected-restaurant-title"></h1><p id="selected-restaurant-sub"></p></div>
+                        <img src="img/logo-mark.png" alt="" width="96" height="44">
                     </div>
-
-                    <div id="date-persons-row" style="display:flex; gap:10px; margin-top:4px;">
-                        <div style="flex:1;">
-                            <label for="date">Date</label>
-                            <input type="date" class="input-field" id="date" style="margin-bottom:0;">
-                        </div>
-                        <div style="flex:1;">
-                            <label for="persons">Guests</label>
-                            <input type="number" class="input-field" id="persons" value="2" min="1" max="20" inputmode="numeric" style="margin-bottom:0;">
-                        </div>
+                    <div class="book-part"><h2 id="who-label">How many guests?</h2><div class="sizes" id="sizes" role="group" aria-labelledby="who-label"></div></div>
+                    <div class="book-part" id="day-part">
+                        <h2 id="when-label">Which day?</h2>
+                        <div class="days" id="days" role="group" aria-labelledby="when-label"></div>
+                        <div class="other-day"><label for="date">Another day</label><input type="date" id="date"></div>
                     </div>
-                    <small class="field-hint" id="persons-hint"></small>
-
-                    <label style="margin-top:18px;" id="times-label">Available Times</label>
-                    <div id="time-grid" class="time-grid" aria-labelledby="times-label" aria-live="polite">
-                        <div class="grid-msg">Please select date &amp; guests first</div>
+                    <div class="book-part"><h2 id="times-label">What time?</h2><div id="time-grid" class="time-grid" role="group" aria-labelledby="times-label" aria-live="polite"></div></div>
+                    <div class="book-part">
+                        <h2>Your details</h2>
+                        <div class="field"><label for="name">Name</label><input type="text" class="input" id="name" placeholder="First and last name" autocomplete="name" maxlength="80"></div>
+                        <div class="field"><label for="phone">WhatsApp number</label><div class="phone-row"><select id="phone-code" class="input code-select" aria-label="Country code"></select><input type="tel" class="input" id="phone" placeholder="0912 345 678" inputmode="tel" autocomplete="tel-national"></div></div>
+                        <div class="field"><label for="note">Note for the restaurant <span class="opt">(optional)</span></label><textarea id="note" class="input" rows="2" maxlength="300" placeholder="Birthday, high chair, seating preference…"></textarea></div>
                     </div>
-
-                    <label for="note">Note for the restaurant <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional)</span></label>
-                    <textarea id="note" class="input-field" rows="2" maxlength="300" placeholder="Birthday, high chair, seating preference…"></textarea>
-
-                    <button type="button" class="btn-primary" data-action="goToReview">Continue →</button>
+                    <div class="book-bar">
+                        <div class="book-sum" id="book-sum" aria-live="polite"></div>
+                        <button type="button" id="btn-send" class="btn btn-gold" data-action="submitBooking">Send booking request</button>
+                        <div class="book-fine">Confirmed on WhatsApp. Table held for 15 minutes.</div>
+                    </div>
                 </div>
 
-                <!-- STEP 2 -->
-                <div id="step2" style="display:none;">
-                    <h2 style="margin-bottom:6px;">Confirm Details</h2>
-                    <p style="color:var(--text-muted); font-size:0.83rem; margin-bottom:16px;">Please review your booking before confirming.</p>
-                    <div class="review-box">
-                        <p><strong>Venue:</strong> <span id="rev-loc"></span></p>
-                        <p><strong>Name:</strong> <span id="rev-name"></span></p>
-                        <p><strong>Phone:</strong> <span id="rev-phone-display" dir="ltr" style="unicode-bidi:embed; display:inline-block;"></span></p>
-                        <p><strong>Time:</strong> <span id="rev-time-display"></span></p>
-                        <p><strong>Guests:</strong> <span id="rev-guests"></span></p>
-                        <p><strong>Duration:</strong> <span id="rev-duration"></span></p>
-                        <p id="rev-note-row" style="display:none;"><strong>Note for the restaurant:</strong> <span id="rev-note"></span></p>
+                <div id="step3" class="done" style="display:none;">
+                    <img src="img/logo-mark.png" alt="" width="230" height="105">
+                    <h1 id="sent-title" tabindex="-1">Request sent</h1>
+                    <p>The restaurant will confirm on WhatsApp. It isn’t final until they do.</p>
+                    <div class="done-sum" id="done-sum"></div>
+                    <div class="code-box">
+                        <p>Keep this private link to see, cancel or review your booking. It’s also saved in My bookings on this device.</p>
+                        <div class="copy-row"><input type="text" id="booking-link" class="input" readonly aria-label="Your booking link"><button type="button" id="copy-link-btn" class="btn btn-dark" data-action="copyLink">Copy</button></div>
+                        Booking code: <code id="booking-code"></code>
                     </div>
-
-                    <div class="policy-box">
-                        <input type="checkbox" id="policy-check">
-                        <label for="policy-check" style="display:inline; text-transform:none; letter-spacing:0; font-size:inherit; font-weight:inherit; color:inherit;">I understand that the table is held for exactly <strong>15 minutes</strong>, after which it may be released.</label>
+                    <div class="stack">
+                        <button type="button" class="btn btn-gold" data-action="openManage">My bookings</button>
+                        <button type="button" class="btn btn-quiet" data-action="goHome">Back to restaurants</button>
                     </div>
-
-                    <button type="button" id="btn-confirm-final" class="btn-primary" data-action="submitBooking" disabled>Confirm Booking</button>
-                    <button type="button" class="btn-ghost" data-action="backToStep1">← Edit Details</button>
-                </div>
-
-                <!-- STEP 3 -->
-                <div id="step3" style="display:none; text-align:center; padding:24px 10px;">
-                    <div class="success-animation">✓</div>
-                    <h2 style="font-size:2rem; margin-bottom:10px;">Request Sent!</h2>
-                    <p style="color:var(--text-muted); margin-bottom:22px; line-height:1.7; font-size:0.9rem;">The restaurant will confirm your booking on <strong>WhatsApp</strong>.<br>It isn’t final until they confirm.</p>
-                    <div class="booking-code-box">
-                        <p>Keep this private link to see, cancel or review your booking. It’s also saved in My Bookings on this device.</p>
-                        <div class="copy-row">
-                            <input type="text" id="booking-link" class="input-field" readonly aria-label="Your booking link">
-                            <button type="button" id="copy-link-btn" data-action="copyLink">Copy</button>
-                        </div>
-                        <p style="margin:10px 0 0;">Booking code: <code id="booking-code"></code></p>
-                    </div>
-                    <button type="button" class="btn-primary" data-action="openManage">My Bookings</button>
-                    <button type="button" class="btn-ghost" data-action="goHome">Back to Restaurants</button>
                 </div>
             </div>
         </section>
 
         <!-- MY BOOKINGS -->
         <section id="manage-page" class="page-section">
-            <div class="form-box">
-                <h2 style="margin-bottom:24px;">My Bookings</h2>
-                <p class="manage-intro">Bookings you make on this device show here. To protect your privacy, bookings open with their private link, not with a phone number.</p>
+            <div class="narrow">
+                <h1 class="page-title">My bookings</h1>
+                <p class="intro">Bookings you make on this device show here. To protect your privacy, bookings open with their private link, not with a phone number.</p>
                 <div id="user-bookings-list"></div>
-                <div class="manage-add">
-                    <label for="booking-code-input">Add a booking from its link</label>
-                    <input type="text" id="booking-code-input" class="input-field" placeholder="https://taweltysy.com/?booking=…" dir="ltr" autocomplete="off">
-                    <button type="button" class="btn-primary" style="margin-top:0;" data-action="addBooking">Add Booking</button>
+                <div class="panel">
+                    <div class="field"><label for="booking-code-input">Add a booking from its link</label><input type="text" id="booking-code-input" class="input" placeholder="https://taweltysy.com/?booking=…" dir="ltr" autocomplete="off"></div>
+                    <button type="button" class="btn btn-dark" data-action="addBooking">Add booking</button>
                 </div>
             </div>
         </section>
-
     </main>
 
-    <!-- SEARCH MODAL -->
-    <div id="search-modal" class="modal" data-action="closeModalBg" role="dialog" aria-modal="true" aria-labelledby="search-title">
-        <div class="modal-content">
-            <button type="button" class="modal-close" data-action="closeSearch" aria-label="Close">×</button>
-            <h2 id="search-title">Find a Restaurant</h2>
+    <div id="search-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="search-modal-title" data-action="closeModalBg">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeSearch" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="search-modal-title">Find a restaurant</h2>
 
-            <label for="search-input">Name or Area</label>
-            <input type="search" id="search-input" class="search-input" placeholder="e.g. Old City, Mezzeh…">
-
-            <div class="filter-row">
-                <div>
-                    <label for="filter-city">City</label>
-                    <select id="filter-city" class="filter-select">
-                        <option value="All">All Cities</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="filter-cuisine">Cuisine</label>
-                    <select id="filter-cuisine" class="filter-select">
-                        <option value="All">All Cuisines</option>
-                    </select>
-                </div>
+            <div class="field"><label for="search-input">Name or area</label><input type="search" id="search-input" class="input" placeholder="Old City, Mezzeh…"></div>
+            <div class="two">
+                <div class="field"><label for="filter-city">City</label><select id="filter-city" class="input"></select></div>
+                <div class="field"><label for="filter-cuisine">Cuisine</label><select id="filter-cuisine" class="input"></select></div>
             </div>
-
-            <label for="filter-price">Price</label>
-            <select id="filter-price" class="filter-select">
-                <option value="All">Any Price</option>
-                <option value="$">$ (Budget)</option>
-                <option value="$$">$$ (Medium)</option>
-                <option value="$$$">$$$ (Luxury)</option>
-            </select>
-
-            <button type="button" class="btn-primary" data-action="closeSearch">Show Results</button>
+            <div class="field"><label for="filter-price">Price</label><select id="filter-price" class="input"><option value="All">Any price</option><option value="$">$ (budget)</option><option value="$$">$$ (medium)</option><option value="$$$">$$$ (luxury)</option></select></div>
+            <button type="button" class="btn btn-gold" data-action="closeSearch">Show results</button>
         </div>
     </div>
 
-    <!-- REVIEW MODAL -->
-    <div id="review-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div class="modal-content">
-            <button type="button" class="modal-close" data-action="closeReview" aria-label="Close">×</button>
-            <h2 id="review-title">Rate Your Visit</h2>
-            <h3 id="review-res-name" style="color:var(--gold-dark); margin-bottom:20px; font-size:1.1rem;"></h3>
+    <div id="review-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeReview" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="review-modal-title">Rate your visit</h2>
 
-            <input type="hidden" id="review-booking-id">
-
-            <label for="review-rating">Rating</label>
-            <select id="review-rating" class="input-field">
-                <option value="5">⭐⭐⭐⭐⭐ Excellent</option>
-                <option value="4">⭐⭐⭐⭐ Very Good</option>
-                <option value="3">⭐⭐⭐ Average</option>
-                <option value="2">⭐⭐ Poor</option>
-                <option value="1">⭐ Terrible</option>
-            </select>
-
-            <label for="review-text">Comments <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional)</span></label>
-            <textarea id="review-text" class="input-field" placeholder="Tell us about your experience…" rows="3" maxlength="500"></textarea>
-            <small class="field-hint" style="margin:-8px 0 14px;">Your first name, rating and comment will be shown on the restaurant’s page.</small>
-
-            <button type="button" class="btn-primary" style="margin-top:0;" data-action="submitReview">Submit Review</button>
+            <p id="review-res-name"></p>
+            <input type="hidden" id="review-booking-id"><input type="hidden" id="review-rating" value="5">
+            <div class="field"><label id="rate-label">Rating</label><div class="rate" id="rate" role="group" aria-labelledby="rate-label"><button type="button" class="on" data-action="rate" data-n="1" aria-label="1 stars">★</button><button type="button" class="on" data-action="rate" data-n="2" aria-label="2 stars">★</button><button type="button" class="on" data-action="rate" data-n="3" aria-label="3 stars">★</button><button type="button" class="on" data-action="rate" data-n="4" aria-label="4 stars">★</button><button type="button" class="on" data-action="rate" data-n="5" aria-label="5 stars">★</button></div></div>
+            <div class="field"><label for="review-text">Comments <span class="opt">(optional)</span></label><textarea id="review-text" class="input" rows="3" maxlength="500" placeholder="Tell us about your experience…"></textarea></div>
+            <p class="hint" style="margin:-6px 0 16px;">Your first name, rating and comment will be shown on the restaurant’s page.</p>
+            <button type="button" class="btn btn-gold" data-action="submitReview">Send review</button>
         </div>
     </div>
 
-    <!-- WAITLIST MODAL -->
-    <div id="waitlist-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wl-title">
-        <div class="modal-content">
-            <button type="button" class="modal-close" data-action="closeWaitlist" aria-label="Close">×</button>
-            <h2 id="wl-title">Join Waitlist</h2>
-            <p style="color:var(--text-muted); font-size:0.83rem; margin-bottom:18px; line-height:1.6;">This slot is currently full. Add yourself to the waitlist and the restaurant will contact you if a spot opens up.</p>
+    <div id="waitlist-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="waitlist-modal-title">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeWaitlist" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="waitlist-modal-title">Join the waitlist</h2>
 
-            <div style="background:var(--gold-pale); border:1px solid var(--border-gold); border-radius:var(--radius-sm); padding:10px 14px; margin-bottom:18px; font-size:0.82rem; color:var(--gold-dark); font-weight:600;">
-                🕒 <span id="wl-slot-display"></span>
+            <p>This time is full. Add yourself and the restaurant will contact you if a table opens up.</p>
+            <div class="slot-note" id="wl-slot-display"></div>
+            <div id="wl-form">
+                <div class="field"><label for="wl-name">Name</label><input type="text" class="input" id="wl-name" placeholder="First and last name" autocomplete="name" maxlength="80"></div>
+                <div class="field"><label for="wl-phone">WhatsApp number</label><div class="phone-row"><select id="wl-code" class="input code-select" aria-label="Country code"></select><input type="tel" class="input" id="wl-phone" placeholder="0912 345 678" inputmode="tel" ></div></div>
+                <button type="button" class="btn btn-gold" data-action="submitWaitlist" id="wl-submit-btn">Add me to the waitlist</button>
             </div>
-
-            <label for="wl-name">Full Name</label>
-            <input type="text" class="input-field" id="wl-name" placeholder="First and Last Name" autocomplete="name" maxlength="80">
-
-            <label for="wl-phone">WhatsApp Number</label>
-            <div class="phone-group">
-                <select id="wl-code" class="code-select" aria-label="Country code"></select>
-                <input type="tel" class="input-field" id="wl-phone" placeholder="09…" inputmode="tel" style="margin-bottom:0; flex:1;">
-            </div>
-
-            <button type="button" class="btn-primary" data-action="submitWaitlist" id="wl-submit-btn">Add Me to Waitlist</button>
-
-            <div id="wl-success" style="display:none; background:#EBF5EB; border:1px solid rgba(39,174,96,0.25); border-radius:var(--radius-sm); padding:14px; text-align:center; margin-top:12px;">
-                <div style="font-size:1.5rem; margin-bottom:6px;">✅</div>
-                <div style="font-weight:700; color:#27AE60; font-size:0.9rem;">You're on the waitlist!</div>
-                <div style="color:var(--text-muted); font-size:0.8rem; margin-top:4px;">We'll reach out on WhatsApp if a spot opens.</div>
-            </div>
+            <div id="wl-success" class="ok-box" role="status" style="display:none;">You’re on the waitlist<span>The restaurant will message you on WhatsApp if a table opens up.</span></div>
         </div>
     </div>
 
-    <!-- JOIN US MODAL -->
-    <div id="join-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="join-title">
-        <div class="modal-content">
-            <button type="button" class="modal-close" data-action="closeJoinUs" aria-label="Close">×</button>
-            <h2 id="join-title">Join Tawelty</h2>
-            <p style="color:var(--text-muted); font-size:0.83rem; margin-bottom:18px; line-height:1.6;">Own a restaurant or café? Tell us a little about your place and we’ll contact you to set up your account.</p>
+    <div id="join-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="join-modal-title">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeJoinUs" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="join-modal-title">Join Tawelty</h2>
 
-            <div class="filter-row" style="margin-top:0;">
-                <div>
-                    <label for="join-name">Business Name (English)</label>
-                    <input type="text" class="input-field" id="join-name" placeholder="e.g. Naranj" dir="ltr">
+            <p>Own a restaurant or café? Tell us a little about your place and we’ll contact you to set up your account.</p>
+            <div id="join-form">
+                <div class="two">
+                    <div class="field"><label for="join-name">Business name in English</label><input type="text" class="input" id="join-name" placeholder="Naranj" dir="ltr" maxlength="100"></div>
+                    <div class="field"><label for="join-name-ar">Business name in Arabic</label><input type="text" class="input" id="join-name-ar" placeholder="نارنج" dir="rtl" maxlength="100"></div>
+                    <div class="field"><label for="join-type">Type</label><select id="join-type" class="input"><option value="Restaurant">Restaurant</option><option value="Cafe">Café</option></select></div>
+                    <div class="field"><label for="join-cuisine">Cuisine or specialty <span class="opt">(optional)</span></label><input type="text" class="input" id="join-cuisine" placeholder="Syrian, coffee and desserts" maxlength="100"></div>
+                    <div class="field"><label for="join-city">City</label><select id="join-city" class="input"><option value="Damascus">Damascus</option><option value="Rif Damascus">Rif Damascus</option><option value="Aleppo">Aleppo</option><option value="Homs">Homs</option><option value="Latakia">Latakia</option><option value="Tartus">Tartus</option><option value="Hama">Hama</option></select></div>
+                    <div class="field"><label for="join-location">Area</label><input type="text" class="input" id="join-location" placeholder="Old City" maxlength="150"></div>
                 </div>
-                <div>
-                    <label for="join-name-ar">الاسم بالعربية</label>
-                    <input type="text" class="input-field" id="join-name-ar" placeholder="مثال: نارنج" dir="rtl">
-                </div>
+                <div class="field"><label for="join-owner">Owner’s name</label><input type="text" class="input" id="join-owner" placeholder="" autocomplete="name" maxlength="100"></div>
+                <div class="field"><label for="join-phone">WhatsApp number</label><div class="phone-row"><select id="join-code" class="input code-select" aria-label="Country code"></select><input type="tel" class="input" id="join-phone" placeholder="0912 345 678" inputmode="tel" ></div></div>
+                <div class="field"><label for="join-email">Email <span class="opt">(optional)</span></label><input type="email" class="input" id="join-email" placeholder="you@example.com" dir="ltr" maxlength="150"></div>
+                <div class="field"><label for="join-message">Anything else we should know? <span class="opt">(optional)</span></label><textarea id="join-message" class="input" rows="3" maxlength="1000" placeholder="Tell us about your place…"></textarea></div>
+                <button type="button" class="btn btn-gold" data-action="submitJoinRequest" id="join-submit-btn">Send request</button>
             </div>
-
-            <div class="filter-row">
-                <div>
-                    <label for="join-type">Type</label>
-                    <select id="join-type" class="input-field">
-                        <option value="Restaurant">Restaurant</option>
-                        <option value="Cafe">Café</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="join-cuisine">Cuisine / Specialty <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional)</span></label>
-                    <input type="text" class="input-field" id="join-cuisine" placeholder="e.g. Syrian, Coffee &amp; Desserts">
-                </div>
-            </div>
-
-            <label for="join-city">City</label>
-            <select id="join-city" class="input-field">
-                <option value="Damascus" selected>Damascus</option>
-                <option value="Rif Damascus">Rif Damascus</option>
-                <option value="Aleppo">Aleppo</option>
-                <option value="Homs">Homs</option>
-                <option value="Latakia">Latakia</option>
-                <option value="Tartus">Tartus</option>
-                <option value="Hama">Hama</option>
-            </select>
-
-            <label for="join-location">Area / Location</label>
-            <input type="text" class="input-field" id="join-location" placeholder="e.g. Old City">
-
-            <label for="join-owner">Owner Name</label>
-            <input type="text" class="input-field" id="join-owner" placeholder="Full name">
-
-            <label for="join-phone">WhatsApp / Phone Number</label>
-            <div class="phone-group">
-                <select id="join-code" class="code-select" aria-label="Country code"></select>
-                <input type="tel" class="input-field" id="join-phone" placeholder="09…" inputmode="tel" style="margin-bottom:0; flex:1;">
-            </div>
-
-            <label for="join-email">Email <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional)</span></label>
-            <input type="email" class="input-field" id="join-email" placeholder="you@example.com" dir="ltr">
-
-            <label for="join-message">Anything else you'd like us to know? <span style="color:var(--text-hint); font-weight:400; text-transform:none;">(optional)</span></label>
-            <textarea id="join-message" class="input-field" placeholder="Tell us about your place…" rows="3" maxlength="1000"></textarea>
-
-            <button type="button" class="btn-primary" data-action="submitJoinRequest" id="join-submit-btn">Send Request</button>
-
-            <div id="join-success" style="display:none; background:#EBF5EB; border:1px solid rgba(39,174,96,0.25); border-radius:var(--radius-sm); padding:14px; text-align:center; margin-top:12px;">
-                <div style="font-size:1.5rem; margin-bottom:6px;">✅</div>
-                <div style="font-weight:700; color:#27AE60; font-size:0.9rem;">Request received!</div>
-                <div style="color:var(--text-muted); font-size:0.8rem; margin-top:4px;">We'll reach out on WhatsApp soon.</div>
-            </div>
+            <div id="join-success" class="ok-box" role="status" style="display:none;">Request received<span>We’ll contact you on WhatsApp soon.</span></div>
         </div>
     </div>
 
-    <!-- RESTAURANT PROFILE -->
+    <!-- RESTAURANT PAGE -->
     <div id="profile-overlay" class="profile-overlay" role="dialog" aria-modal="true" aria-labelledby="profile-name">
-        <div class="profile-hero" id="profile-hero" data-action="heroPhoto">
-            <div class="profile-hero-img" id="profile-hero-img"></div>
-            <div class="profile-hero-overlay"></div>
-            <button type="button" class="profile-back-btn" data-action="closeProfile"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg> Back</button>
-            <div class="profile-hero-info">
-                <h2 class="profile-name" id="profile-name"></h2>
-                <div class="profile-tags" id="profile-tags"></div>
-            </div>
+        <div class="profile-hero">
+            <button type="button" class="profile-hero-img" id="profile-hero-img" data-action="heroPhoto" aria-label="Photos"></button>
+            <button type="button" class="round-btn start" data-action="closeProfile" aria-label="Back"><svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button type="button" class="round-btn end" id="profile-photos-btn" data-action="heroPhoto">Photos</button>
         </div>
-
-        <div class="gallery-strip" id="profile-gallery"></div>
-
         <div class="profile-body">
-            <div class="profile-section">
-                <div class="profile-info-grid" id="profile-info-grid"></div>
-            </div>
-            <div class="profile-section" id="profile-desc-section" style="display:none;">
-                <div class="profile-section-title">About</div>
-                <div class="profile-description" id="profile-description"></div>
-            </div>
-            <div class="profile-section" id="profile-menu-section" style="display:none;">
-                <div class="profile-section-title">Menu</div>
-                <div class="menu-images" id="profile-menu-images"></div>
-            </div>
-            <div class="profile-section" id="profile-reviews-section" style="display:none;">
-                <div class="profile-section-title">Reviews</div>
-                <div class="reviews-summary" id="profile-reviews-summary"></div>
-                <div id="profile-reviews-list"></div>
-            </div>
+            <div class="profile-names"><h1 id="profile-name"></h1><span class="profile-alt" id="profile-alt"></span></div>
+            <div class="profile-meta" id="profile-meta"></div>
+            <div class="profile-desc" id="profile-description"></div>
+            <div class="quick" id="profile-quick"></div>
+            <section class="profile-part" id="profile-times-section">
+                <div class="part-head"><h2 id="profile-times-title"></h2><button type="button" class="link" id="profile-change" data-action="book">Change</button></div>
+                <div class="time-grid" id="profile-times" aria-live="polite"></div>
+            </section>
+            <section class="profile-part" id="profile-gallery-section"><h2>Photos</h2><div class="gallery" id="profile-gallery"></div></section>
+            <section class="profile-part" id="profile-menu-section"><h2>Menu</h2><div class="menu-images" id="profile-menu-images"></div></section>
+            <section class="profile-part" id="profile-reviews-section"><h2>Reviews</h2><div class="rev-sum" id="profile-reviews-summary"></div><div id="profile-reviews-list"></div></section>
         </div>
     </div>
+    <!-- Outside the overlay so its fixed position works in the iPhone home screen app. -->
+    <div class="reserve-bar" id="profile-reserve-bar"><button type="button" class="btn btn-gold" id="profile-reserve-btn" data-action="book">Reserve a table</button><p>Free to book. The restaurant confirms on WhatsApp.</p></div>
 
-    <!-- Reserve button: outside the overlay so fixed positioning works in the iOS app -->
-    <div class="profile-reserve-bar" id="profile-reserve-bar">
-        <button type="button" class="btn-profile-reserve" id="profile-reserve-btn" data-action="book">Reserve a Table</button>
-    </div>
-
-    <!-- Fullscreen image viewer -->
+    <!-- PHOTO VIEWER -->
     <div class="img-viewer" id="img-viewer" role="dialog" aria-modal="true" aria-label="Photos">
-        <button type="button" class="img-viewer-close" data-action="closeImgViewer" aria-label="Close">×</button>
-        <button type="button" class="img-viewer-prev" data-action="viewerPrev" aria-label="Previous photo">‹</button>
-        <img class="img-viewer-img" id="img-viewer-img" src="" alt="">
-        <button type="button" class="img-viewer-next" data-action="viewerNext" aria-label="Next photo">›</button>
+        <img id="img-viewer-img" alt="">
+        <button type="button" class="img-viewer-close" data-action="closeImgViewer" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button type="button" class="img-viewer-prev" data-action="viewerPrev" aria-label="Previous photo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="img-viewer-next" data-action="viewerNext" aria-label="Next photo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <div class="img-viewer-dots" id="img-viewer-dots"></div>
     </div>
 
-    <footer class="footer">
+    <footer class="site-foot">
+        <div><a href="privacy.html">Privacy</a><button type="button" data-action="openJoinUs">For restaurants</button><a href="index_ar.html" data-action="saveLang" data-lang="ar" hreflang="ar" lang="ar">العربية</a></div>
         <div>© 2026 Tawelty. All rights reserved.</div>
-        <div class="footer-links">
-            <a href="privacy.html">Privacy</a>
-            <a href="#join" data-action="openJoinUs">For restaurants</a>
-            <a href="index_ar.html" data-action="saveLang" data-lang="ar" lang="ar">العربية 🇸🇾</a>
-        </div>
     </footer>
 
-    <!-- BOTTOM NAV -->
     <nav class="bottom-nav" aria-label="Main menu">
-        <button type="button" class="nav-tab active" id="nav-home" data-action="goHome" aria-current="page">
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            <span>Home</span>
-        </button>
-        <button type="button" class="nav-tab" id="nav-search" data-action="openSearch">
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span>Search</span>
-        </button>
-        <button type="button" class="nav-tab" id="nav-manage" data-action="openManage">
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            <span>My Bookings</span>
-        </button>
+        <button type="button" class="nav-tab active" data-nav="home" data-action="goHome"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M12 7v13M8 20h8"/></svg><span>Tables</span></button>
+        <button type="button" class="nav-tab" data-nav="search" data-action="openSearch"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg><span>Search</span></button>
+        <button type="button" class="nav-tab" data-nav="manage" data-action="openManage"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2v5M16 2v5"/></svg><span>My bookings</span></button>
     </nav>
-
+    <div class="toast" id="toast" role="alert"></div>
 </body>
 </html>

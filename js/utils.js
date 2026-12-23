@@ -70,7 +70,7 @@ export function formatTime12(time, lang = 'en') {
     return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${p}`;
 }
 
-const LOCALE = { en: 'en-GB', ar: 'ar-SY' };
+const LOCALE = { en: 'en-GB', ar: 'ar-SY-u-nu-latn' };
 // Formats a "YYYY-MM-DD" date without the browser's time zone moving the day.
 export function formatDate(dateStr, lang = 'en', opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
     if (!dateStr) return '';
