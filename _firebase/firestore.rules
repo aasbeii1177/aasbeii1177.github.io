@@ -1,0 +1,252 @@
+rules_version = '2';
+
+// Tawelty Firestore rules.
+// Publish: Firebase console → Firestore Database → Rules → paste this file → Publish.
+//
+// Who can do what:
+//   Anyone      reads restaurants, slots (no personal data), reviews and the home photo;
+//               sends a booking, a waitlist request or a Join Us request;
+//               opens ONE booking with its private 20-character code, and with that code
+//               can cancel it or review it.
+//   Staff       (a managers/{email} document says which restaurant) read and manage
+//               their own restaurant's bookings, slots, waitlist, matches and profile.
+//   Admin       (admin@tawelty.com) can read and change everything.
+// Anything not listed here is refused.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── WHO IS ASKING ──
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return signedIn() ? request.auth.token.get('email', '') : ''; }
+    function isAdmin() { return myEmail() == 'admin@tawelty.com'; }
+    function managerPath() { return /databases/$(database)/documents/managers/$(myEmail()); }
+    function isStaff() { return myEmail() != '' && exists(managerPath()); }
+    function staffRestaurant() { return get(managerPath()).data.restaurant; }
+    function isStaffOf(name) { return isStaff() && staffRestaurant() == name; }
+
+    // ── FIELD CHECKS ──
+    function isDate(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function isTime(v) { return v is string && v.matches('^([0-9]|[01][0-9]|2[0-3]):[0-5][0-9]$'); }
+    function text(v, max) { return v is string && v.size() <= max; }
+    function filledText(v, max) { return v is string && v.size() >= 1 && v.size() <= max; }
+    function isPhone(v) { return v is string && v.matches('^[0-9]{7,16}$'); }
+    // A booking date may be today or later (Damascus time) and within about a year.
+    function dayStart(d) {
+      return timestamp.date(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2]));
+    }
+    function bookableDate(d) {
+      return isDate(d)
+        && dayStart(d) + duration.value(21, 'h') > request.time
+        && dayStart(d) < request.time + duration.value(400, 'd');
+    }
+    function optional(d, key, check) { return !(key in d) || check; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function changesAny(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
+
+    function bookingCore(d) {
+      return filledText(d.restaurant, 100)
+        && isDate(d.date) && isTime(d.time)
+        && d.persons is int && d.persons >= 1 && d.persons <= 50
+        && d.duration is number && d.duration >= 0.5 && d.duration <= 8;
+    }
+
+    // ── RESTAURANTS (public profiles; staff edit their own profile fields) ──
+    match /restaurants/{rid} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isStaffOf(resource.data.name)
+            && changedOnly(['closedDates', 'blockedSlots', 'description', 'descriptionAr',
+                            'gallery', 'menuImages', 'menuPdfUrl', 'phone', 'mapUrl']));
+
+      match /matches/{mid} {
+        allow read: if true;
+        allow write: if isAdmin()
+          || isStaffOf(get(/databases/$(database)/documents/restaurants/$(rid)).data.name);
+      }
+    }
+
+    // ── SLOTS: the public twin of each booking, with no name or phone ──
+    // Used by the booking page to show which times are free.
+    function publicSlot(s) {
+      return s.keys().hasOnly(['restaurant', 'date', 'time', 'duration', 'persons', 'status', 'archived', 'matchId', 'createdAt'])
+        && s.keys().hasAll(['restaurant', 'date', 'time', 'duration', 'persons', 'status', 'archived', 'createdAt'])
+        && bookingCore(s)
+        && s.status == 'Pending' && s.archived == false
+        && optional(s, 'matchId', filledText(s.get('matchId', ''), 64))
+        && s.createdAt == request.time
+        && bookableDate(s.date);
+    }
+
+    match /slots/{slotId} {
+      allow read: if true;
+      allow create: if slotId.matches('^[0-9a-f]{64}$')
+        && (publicSlot(request.resource.data)
+            || isAdmin()
+            || (isStaffOf(request.resource.data.restaurant) && bookingCore(request.resource.data)));
+      allow update: if isAdmin()
+        || (isStaffOf(resource.data.restaurant) && request.resource.data.restaurant == resource.data.restaurant);
+      allow delete: if isAdmin() || isStaffOf(resource.data.restaurant);
+    }
+
+    // ── RESERVATIONS: private (names and phone numbers) ──
+    function slotPath(id) { return /databases/$(database)/documents/slots/$(id); }
+
+    // A booking from the public site: Pending, checked fields, and created together
+    // with a NEW matching slot in the same write.
+    function guestBooking(d) {
+      return d.keys().hasOnly(['restaurant', 'name', 'phone', 'date', 'time', 'persons', 'duration', 'status',
+                               'lang', 'createdAt', 'note', 'matchId', 'matchName', 'venueType', 'slotId'])
+        && d.keys().hasAll(['restaurant', 'name', 'phone', 'date', 'time', 'persons', 'duration', 'status', 'createdAt', 'slotId'])
+        && bookingCore(d)
+        && d.status == 'Pending'
+        && filledText(d.name, 80)
+        && isPhone(d.phone)
+        && d.createdAt == request.time
+        && bookableDate(d.date)
+        && optional(d, 'note', text(d.get('note', ''), 300))
+        && optional(d, 'lang', d.get('lang', '') in ['en', 'ar'])
+        && optional(d, 'matchId', filledText(d.get('matchId', ''), 64))
+        && optional(d, 'matchName', text(d.get('matchName', ''), 120))
+        && optional(d, 'venueType', d.get('venueType', '') == 'fanzone')
+        && d.slotId is string && d.slotId.matches('^[0-9a-f]{64}$')
+        && !exists(slotPath(d.slotId))
+        && slotMatches(getAfter(slotPath(d.slotId)).data, d);
+    }
+
+    function slotMatches(s, d) {
+      return s.restaurant == d.restaurant && s.date == d.date && s.time == d.time
+        && s.persons == d.persons && s.duration == d.duration
+        && s.status == 'Pending' && s.archived == false
+        && s.get('matchId', '') == d.get('matchId', '');
+    }
+
+    // The guest (who holds the private code) cancels a booking that is still on.
+    function guestCancel() {
+      return changedOnly(['archived', 'cancelledBy', 'cancelledAt'])
+        && request.resource.data.archived == true
+        && request.resource.data.cancelledBy == 'guest'
+        && request.resource.data.cancelledAt == request.time
+        && resource.data.get('archived', false) != true
+        && resource.data.status in ['Pending', 'Accepted'];
+    }
+
+    // The guest reviews a visit the restaurant confirmed, once.
+    function guestReview() {
+      return changedOnly(['isReviewed', 'rating', 'reviewText', 'reviewDate'])
+        && request.resource.data.isReviewed == true
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && text(request.resource.data.reviewText, 500)
+        && request.resource.data.reviewDate == request.time
+        && resource.data.get('isReviewed', false) != true
+        && resource.data.get('archived', false) != true
+        && resource.data.status in ['Accepted', 'Seated', 'Finished'];
+    }
+
+    match /reservations/{id} {
+      // Opening one booking needs its private code (the document id).
+      // Listing bookings is for staff (their restaurant only) and the admin.
+      allow get: if true;
+      allow list: if isAdmin() || (isStaff() && resource.data.restaurant == staffRestaurant());
+      allow create: if guestBooking(request.resource.data)
+        || isAdmin()
+        || (isStaffOf(request.resource.data.restaurant) && bookingCore(request.resource.data));
+      // Staff manage their bookings but can't write the guest's review fields.
+      allow update: if isAdmin()
+        || (isStaffOf(resource.data.restaurant)
+            && request.resource.data.restaurant == resource.data.restaurant
+            && !changesAny(['isReviewed', 'rating', 'reviewText', 'reviewDate']))
+        || guestCancel()
+        || guestReview();
+      allow delete: if isAdmin();
+    }
+
+    // ── REVIEWS: public, and only copies of real guest reviews ──
+    // Staff publish a review only by pointing (in reviewKeys) at a reviewed booking
+    // of their restaurant; the text, rating and first name must match that booking.
+    match /reviewKeys/{rvId} {
+      allow read: if isAdmin() || isStaff();
+      allow create: if (isAdmin() || isStaff())
+        && request.resource.data.keys().hasOnly(['reservationId'])
+        && reviewedBookingFor(rvId, request.resource.data.reservationId);
+      allow delete: if isAdmin();
+    }
+
+    function reviewedBookingFor(rvId, resId) {
+      return resId is string
+        && get(/databases/$(database)/documents/reservations/$(resId)).data.get('slotId', '') == rvId
+        && get(/databases/$(database)/documents/reservations/$(resId)).data.get('isReviewed', false) == true
+        && (isAdmin() || get(/databases/$(database)/documents/reservations/$(resId)).data.restaurant == staffRestaurant());
+    }
+
+    function matchesBooking(rv, res) {
+      return rv.restaurant == res.restaurant
+        && rv.rating == res.rating
+        && rv.text == res.get('reviewText', '')
+        && rv.firstName == res.name.trim().split(' ')[0];
+    }
+
+    match /reviews/{rvId} {
+      allow read: if true;
+      allow create: if (isAdmin() || isStaff())
+        && request.resource.data.keys().hasOnly(['restaurant', 'firstName', 'rating', 'text', 'createdAt'])
+        && request.resource.data.createdAt is timestamp
+        && existsAfter(/databases/$(database)/documents/reviewKeys/$(rvId))
+        && matchesBooking(request.resource.data,
+             get(/databases/$(database)/documents/reservations/$(
+               getAfter(/databases/$(database)/documents/reviewKeys/$(rvId)).data.reservationId)).data);
+      allow update, delete: if isAdmin();
+    }
+
+    // ── WAITLIST ──
+    match /waitlist/{id} {
+      allow create: if (request.resource.data.keys().hasOnly(['restaurant', 'name', 'phone', 'date', 'time', 'persons', 'duration', 'contacted', 'lang', 'createdAt'])
+          && filledText(request.resource.data.restaurant, 100)
+          && filledText(request.resource.data.name, 80)
+          && isPhone(request.resource.data.phone)
+          && bookableDate(request.resource.data.date)
+          && isTime(request.resource.data.time)
+          && request.resource.data.persons is int && request.resource.data.persons >= 1 && request.resource.data.persons <= 50
+          && request.resource.data.duration is number && request.resource.data.duration <= 8
+          && request.resource.data.contacted == false
+          && request.resource.data.createdAt == request.time)
+        || isAdmin();
+      allow read, delete: if isAdmin() || isStaffOf(resource.data.restaurant);
+      allow update: if isAdmin()
+        || (isStaffOf(resource.data.restaurant) && request.resource.data.restaurant == resource.data.restaurant);
+    }
+
+    // ── JOIN US REQUESTS ──
+    match /signup_requests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'nameAr', 'type', 'cuisine', 'city', 'location',
+                                                              'ownerName', 'phone', 'email', 'message', 'status', 'lang', 'createdAt'])
+        && filledText(request.resource.data.name, 100)
+        && text(request.resource.data.get('nameAr', ''), 100)
+        && text(request.resource.data.get('type', ''), 30)
+        && text(request.resource.data.get('cuisine', ''), 100)
+        && text(request.resource.data.get('city', ''), 50)
+        && filledText(request.resource.data.location, 150)
+        && filledText(request.resource.data.ownerName, 100)
+        && isPhone(request.resource.data.phone)
+        && text(request.resource.data.get('email', ''), 150)
+        && text(request.resource.data.get('message', ''), 1000)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ── STAFF ACCOUNTS ──
+    match /managers/{email} {
+      allow get: if signedIn() && (myEmail() == email || isAdmin());
+      allow list, write: if isAdmin();
+    }
+
+    // ── SITE SETTINGS (home photo) ──
+    match /app_settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

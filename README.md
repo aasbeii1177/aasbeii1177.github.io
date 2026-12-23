@@ -1,1 +1,70 @@
-# aasbeii1177.github.io
+# Tawelty (taweltysy.com)
+
+Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pages repo and they work as they are.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `index.html`, `index_ar.html` | Customer site, English and Arabic (same layout, same code) |
+| `css/customer-en.css`, `css/customer-ar.css`, `css/shared.css` | Customer styles |
+| `js/app.js` | Customer app: home list, restaurant page, booking, My Bookings, waitlist, Join Us |
+| `js/i18n.js` | Every customer-facing text in English and Arabic |
+| `js/booking-core.js` | Opening hours, time slots, party size and seat counting (shared by site and staff) |
+| `js/sync.js` | Keeps the public availability list and published reviews up to date (used by staff and admin) |
+| `js/time.js` | Damascus time (UTC+3), same logic as before |
+| `js/utils.js` | Safe text output, phone checks, WhatsApp links, date and time formatting |
+| `js/countries.js` | Country codes for phone fields |
+| `js/fb-*.js` | Firebase setup. The SDK version is set in one place per module (now 12.19.0) |
+| `js/lang.js` | Sends Arabic-language visitors to `index_ar.html` (unless they picked English) |
+| `sw.js`, `js/sw-register.js`, `manifest*.json` | Home screen app (PWA) for the customer site |
+| `staff/` | Restaurant staff portal (`staff/js/staff.js`, `staff/js/i18n.js`, `staff/css/`, its own `sw.js`) |
+| `admin.html`, `js/admin.js`, `css/admin.css` | Admin panel |
+| `privacy.html`, `privacy_ar.html` | Short privacy note |
+| `img/` | Hero image, sharing image, app icons, placeholder |
+| `robots.txt`, `sitemap.xml` | Search engines (admin, staff and design pages are hidden) |
+| `_firebase/` | `firestore.rules`, `storage.rules`, `firebase.json`. GitHub Pages does not publish this folder |
+| `CNAME`, `Askim.jpg`, `logo.jpeg` | Kept from the old repo |
+
+All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
+New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
+
+## What changed
+
+**Security and privacy**
+- Guest phone numbers and names are no longer readable by anyone. The public site now reads a separate availability list (`slots`) that holds times and party sizes only.
+- My Bookings no longer searches by phone. Each booking has a private code and link (saved on the guest's phone and sent in the WhatsApp messages from staff). Only someone with the code can see, cancel or review that booking.
+- Restaurant names, descriptions and reviews are escaped before they are shown, and inline click handlers are gone, so typed text can't run as code. Content Security Policy added on every page.
+- New `firestore.rules`: staff see only their own restaurant, guests can only create valid bookings, reviews can't be faked or deleted by staff, Join Us and waitlist are write-only. Tested against a local Firestore: 88 of 88 checks pass.
+- `storage.rules`: only admin and that restaurant's staff can upload images (under 5 MB).
+- Admin password reset no longer deletes the manager link first.
+
+**Booking**
+- Time slots stop at the restaurant's closing time (or Last Seating if set) and sittings never run past closing.
+- Party size limited to the restaurant's Max party (default 20, never more than capacity).
+- Guests can add a note (allergies, occasion). Staff see it.
+- The success screen says the booking is a request until the restaurant confirms, and shows the private link.
+- Dates show in the Gregorian calendar in Arabic, and the day no longer shifts when viewed from Canada. Damascus time logic is unchanged.
+
+**Pages and layout**
+- Each restaurant has its own link and page, phone and map links, menu link, Arabic description and cuisine fields.
+- Bottom bar no longer covers the reserve button; hero no longer hides the booking form.
+- Cuisine filters come from real restaurants. The "restaurants" count only shows from 5 restaurants up.
+- Removed claims the site can't keep ("Instant confirmation").
+- Zoom is allowed again; buttons work by keyboard; focus outlines.
+- Search engine and sharing tags, Arabic/English alternates, sitemap, robots.txt, proper PNG app icons.
+
+**Home screen app**
+- Service workers only touch Tawelty's own files and caches, so they no longer break your other sites on taweltysy.com (like /calendar).
+
+## Putting it live (in this order)
+
+1. Upload every file in this folder to the `aasbeii1177.github.io` repo (replace the old files). Delete `design_v2.html` from the repo.
+2. Open `taweltysy.com/admin.html`, sign in, and press **Prepare availability and reviews**. This copies existing bookings into the new availability list and publishes past reviews. Wait for the done message.
+3. In the Firebase console (project `tawelty-realtime`): Firestore Database → Rules → paste `_firebase/firestore.rules` → Publish. If you use Storage: Storage → Rules → paste `_firebase/storage.rules` → Publish.
+4. Open the staff portal once on each restaurant's device so it refreshes.
+5. Test: make a booking on the site, accept it in the staff portal, open the link in the WhatsApp message.
+
+If anything breaks after step 3, paste your old rules back in the console and press Publish; the site keeps working with the old rules until you decide.
+
+When you change files later, raise `VERSION` at the top of `sw.js` and `staff/sw.js` so phones pick up the new version.

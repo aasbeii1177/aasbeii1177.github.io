@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin.html
+Disallow: /staff/
+Disallow: /design_v2.html
+
+Sitemap: https://taweltysy.com/sitemap.xml

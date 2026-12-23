@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Tawelty Storage rules (photos and menus).
+// Publish: Firebase console → Storage → Rules → paste this file → Publish.
+// The first time, the console asks to let Storage read Firestore (to look up staff
+// accounts): allow it.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() { return request.auth != null && request.auth.token.get('email', '') == 'admin@tawelty.com'; }
+    function isImage() { return request.resource != null
+      && request.resource.contentType.matches('image/.*')
+      && request.resource.size < 5 * 1024 * 1024; }
+    function isStaffOf(rid) {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/managers/$(request.auth.token.get('email', ''))).data.restaurant
+           == firestore.get(/databases/(default)/documents/restaurants/$(rid)).data.name;
+    }
+
+    match /{allPaths=**} {
+      allow read: if true;
+    }
+    match /restaurants/{file} {
+      allow write: if isAdmin() && isImage();
+    }
+    match /homepage/{file} {
+      allow write: if isAdmin() && isImage();
+    }
+    match /gallery/{rid}/{file} {
+      allow write: if (isAdmin() || isStaffOf(rid)) && isImage();
+    }
+    match /menu/{rid}/{file} {
+      allow write: if (isAdmin() || isStaffOf(rid)) && isImage();
+    }
+  }
+}

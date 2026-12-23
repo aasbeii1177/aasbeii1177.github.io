@@ -1,513 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
     <title>Tawelty — Staff Portal</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js', { scope: '/staff/' })
-            .then(reg => console.log('Staff SW registered', reg))
-            .catch(err => console.log('Staff SW failed', err));
-        });
-      }
-    </script>
+    <meta name="robots" content="noindex, nofollow">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: https://assets.mixkit.co; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://firebasestorage.googleapis.com; frame-src https://tawelty-realtime.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1A1714">
-    <link rel="apple-touch-icon" href="logo.jpeg">
+    <link rel="apple-touch-icon" href="../img/icon-192.png">
+    <link rel="icon" href="../img/icon-192.png">
 
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/staff-en.css">
 
-    <style>
-        /* ============================================
-           TAWELTY STAFF PORTAL V5.0 — LUXURY THEME
-           Charcoal + Antique Gold + Warm Cream
-        ============================================ */
-        :root {
-            --charcoal: #1C1917;
-            --charcoal-soft: #2C2825;
-            --gold: #B8922A;
-            --gold-light: #D4B56A;
-            --gold-pale: #FFF8ED;
-            --gold-dark: #8A6A18;
-            --cream: #F8F6F2;
-            --cream-dark: #EDE8E0;
-            --surface: #FFFFFF;
-            --bg: #F2EDE6;
-            --text-main: #1A1714;
-            --text-muted: #6B6458;
-            --text-hint: #A09688;
-            --border: rgba(26,23,20,0.10);
-            --border-gold: rgba(201,168,76,0.30);
-            --input-bg: #F5F1EB;
-            --green: #27AE60;
-            --green-pale: #EBF5EB;
-            --red: #C0392B;
-            --red-pale: #FDEDEC;
-            --blue: #2471A3;
-            --blue-pale: #EBF5FB;
-            --orange: #D68910;
-            --orange-pale: #FEF9E7;
-            --radius-sm: 8px;
-            --radius-md: 12px;
-            --radius-lg: 16px;
-            --radius-xl: 22px;
-        }
-
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        html, body { overflow-x: hidden; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #F7F5F1;
-            color: var(--text-main);
-            padding: 16px 16px 100px;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        h1, h2, h3 { font-family: 'Playfair Display', serif; font-weight: 600; margin: 0; }
-
-        .container { max-width: 720px; margin: 0 auto; }
-
-        /* ── LOGIN ── */
-        #login-view {
-            max-width: 360px; margin: 8vh auto;
-            background: var(--charcoal);
-            border-radius: var(--radius-xl);
-            padding: 44px 36px;
-            box-shadow: 0 30px 80px rgba(26,23,20,0.25);
-            text-align: center;
-        }
-        .login-logo {
-            font-family: 'Playfair Display', serif;
-            font-size: 2rem; font-weight: 700;
-            color: white; margin-bottom: 4px;
-        }
-        .login-logo span { color: var(--gold); }
-        .login-sub {
-            font-size: 0.7rem; letter-spacing: 2px;
-            text-transform: uppercase; color: rgba(255,255,255,0.3);
-            margin-bottom: 32px;
-        }
-        #login-view input {
-            width: 100%; padding: 13px 16px;
-            background: rgba(255,255,255,0.07);
-            border: 1.5px solid rgba(255,255,255,0.12);
-            border-radius: var(--radius-md);
-            color: white; font-size: 14px;
-            font-family: 'Inter', sans-serif;
-            outline: none; margin-bottom: 12px;
-            transition: border-color 0.2s;
-        }
-        #login-view input::placeholder { color: rgba(255,255,255,0.3); }
-        #login-view input:focus {
-            border-color: rgba(201,168,76,0.6);
-            background: rgba(255,255,255,0.10);
-            color: white;
-            box-shadow: 0 0 0 3px rgba(201,168,76,0.15);
-        }
-        #login-view input:-webkit-autofill,
-        #login-view input:-webkit-autofill:focus {
-            -webkit-text-fill-color: white;
-            -webkit-box-shadow: 0 0 0px 1000px rgba(40,35,28,0.95) inset;
-        }
-        .btn-login {
-            width: 100%; padding: 14px;
-            background: var(--gold); color: var(--charcoal);
-            border: none; border-radius: var(--radius-md);
-            font-size: 0.9rem; font-weight: 700;
-            font-family: 'Inter', sans-serif; cursor: pointer;
-            margin-top: 4px; transition: background 0.2s;
-        }
-        .btn-login:hover { background: var(--gold-light); }
-        #login-msg { color: #F1948A; font-size: 0.8rem; margin-top: 12px; }
-
-        /* ── DASHBOARD HEADER ── */
-        .dash-header {
-            background: linear-gradient(135deg, var(--charcoal) 0%, #2C2825 100%);
-            border-radius: var(--radius-lg);
-            padding: 18px 22px;
-            display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 14px;
-            flex-wrap: wrap; gap: 10px;
-        }
-        .dash-logo {
-            font-family: 'Playfair Display', serif;
-            font-size: 1.4rem; font-weight: 700; color: white;
-        }
-        .dash-logo span { color: var(--gold); }
-        #manager-title {
-            font-size: 0.75rem; color: rgba(255,255,255,0.45);
-            font-family: 'Inter', sans-serif; font-weight: 500;
-            letter-spacing: 0.3px; margin-top: 2px;
-        }
-        .btn-logout {
-            background: rgba(255,255,255,0.08);
-            border: 1px solid rgba(255,255,255,0.15);
-            color: rgba(255,255,255,0.55); font-size: 0.75rem;
-            font-weight: 500; font-family: 'Inter', sans-serif;
-            padding: 7px 14px; border-radius: 20px; cursor: pointer;
-            transition: all 0.2s;
-        }
-        .btn-logout:hover { background: var(--red); border-color: var(--red); color: white; }
-
-        /* ── TABS ── */
-        .view-tabs {
-            display: flex; flex-wrap: wrap; gap: 6px;
-            background: white; padding: 5px;
-            border-radius: var(--radius-md);
-            border: 1px solid var(--border);
-            margin-bottom: 14px; align-items: center;
-        }
-        .tab-btn {
-            background: none; border: none;
-            padding: 8px 14px; border-radius: var(--radius-sm);
-            font-weight: 600; color: var(--text-hint);
-            cursor: pointer; transition: all 0.2s;
-            font-size: 0.82rem; font-family: 'Inter', sans-serif;
-        }
-        .tab-btn.active { background: var(--charcoal); color: white; }
-        .tab-btn:hover:not(.active) { background: var(--input-bg); color: var(--text-main); }
-
-        #btn-pause-today {
-            margin-left: auto;
-            border: 1.5px solid var(--red) !important;
-            color: var(--red) !important;
-            background: none;
-        }
-        #btn-pause-today.paused {
-            background: var(--red) !important;
-            color: white !important;
-        }
-
-        /* ── STATS GRID ── */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px; margin-bottom: 16px;
-        }
-        .time-card {
-            grid-column: 1 / -1;
-            background: var(--charcoal);
-            color: var(--gold-light);
-            padding: 12px; border-radius: var(--radius-md);
-            text-align: center; font-weight: 700;
-            font-size: 1.2rem; letter-spacing: 2px;
-            font-family: 'Inter', sans-serif;
-        }
-        .stat-card {
-            background: white; padding: 18px 16px;
-            border-radius: var(--radius-md);
-            border: 1px solid var(--border);
-            text-align: center;
-        }
-        .stat-val {
-            display: block; font-size: 2rem;
-            font-weight: 700; color: var(--text-main);
-            line-height: 1.1; font-family: 'Inter', sans-serif;
-        }
-        .stat-limit {
-            display: block; font-size: 0.72rem;
-            color: var(--text-hint); margin-bottom: 4px;
-        }
-        .stat-label {
-            font-size: 0.62rem; text-transform: uppercase;
-            letter-spacing: 1px; font-weight: 700; color: var(--text-hint);
-        }
-
-        /* ── DATE HEADER ── */
-        .date-header {
-            position: sticky; top: 0; z-index: 10;
-            background: rgba(242,237,230,0.95);
-            backdrop-filter: blur(8px);
-            padding: 10px 0; margin: 16px 0 8px;
-            font-size: 0.7rem; font-weight: 700;
-            text-transform: uppercase; letter-spacing: 1.5px;
-            color: var(--text-hint);
-            border-bottom: 1px solid var(--cream-dark);
-        }
-
-        /* ── BOOKING CARD ── */
-        .booking-card {
-            background: white; padding: 16px;
-            border-radius: var(--radius-lg);
-            margin-bottom: 10px;
-            border: 1px solid #E8E3DC;
-            border-left: 4px solid #E8E3DC;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
-            border-radius: 12px;
-            display: flex; flex-direction: column; gap: 10px;
-            position: relative; transition: box-shadow 0.2s;
-        }
-        .booking-card:hover { box-shadow: 0 4px 20px rgba(26,23,20,0.08); }
-
-        /* Status left-border colors */
-        .status-Pending   { border-left-color: #E67E22; }
-        .status-Accepted  { border-left-color: #27AE60; }
-        .status-Seated    { border-left-color: #2980B9; background: #F4F8FB; }
-        .status-Finished  { border-left-color: #9B9088; opacity: 0.82; }
-        .status-No-Show   { border-left-color: #E74C3C; background: var(--red-pale); opacity: 0.75; }
-        .status-Declined  { border-left-color: #9B9088; background: var(--cream); opacity: 0.7; }
-        .status-History   { border-left-color: #E74C3C; background: var(--red-pale); opacity: 0.7; }
-
-        .card-title { font-size: 1rem; font-weight: 700; color: var(--text-main); font-family: 'Inter', sans-serif; }
-        .card-meta {
-            font-size: 0.8rem; color: var(--text-muted);
-            display: flex; gap: 10px; flex-wrap: wrap;
-            font-weight: 500;
-        }
-        .card-meta span { display: flex; align-items: center; gap: 4px; }
-
-        /* ── DECISION BUTTONS ── */
-        .btn-decision-row { display: flex; gap: 8px; }
-        .btn-decision {
-            flex: 1; padding: 11px;
-            border-radius: var(--radius-sm); border: none;
-            font-weight: 700; cursor: pointer;
-            font-size: 0.82rem; font-family: 'Inter', sans-serif;
-            transition: all 0.18s;
-        }
-        .btn-accept { background: var(--green-pale); color: #1A6B3C; }
-        .btn-accept:hover { background: #27AE60; color: white; }
-        .btn-decline { background: var(--red-pale); color: var(--red); }
-        .btn-decline:hover { background: var(--red); color: white; }
-        .btn-seated { background: var(--blue-pale); color: var(--blue); }
-        .btn-seated:hover { background: var(--blue); color: white; }
-        .btn-noshow { background: var(--red-pale); color: var(--red); }
-        .btn-noshow:hover { background: var(--red); color: white; }
-        .btn-finish {
-            width: 100%; background: var(--input-bg);
-            color: var(--text-muted);
-            border: 1.5px solid var(--border);
-        }
-        .btn-finish:hover { background: var(--charcoal); color: white; border-color: var(--charcoal); }
-
-        .status-label {
-            font-size: 0.75rem; font-weight: 700;
-            padding: 6px 0; display: flex; align-items: center; gap: 6px;
-        }
-
-        /* ── ACTION ICONS ── */
-        .actions {
-            position: absolute; top: 14px; right: 14px;
-            display: flex; gap: 5px;
-        }
-        .btn-icon {
-            background: var(--input-bg); border: none;
-            width: 30px; height: 30px; border-radius: var(--radius-sm);
-            cursor: pointer; display: flex;
-            justify-content: center; align-items: center;
-            font-size: 0.85rem; transition: background 0.15s;
-        }
-        .btn-icon:hover { background: var(--cream-dark); }
-        .btn-icon.delete:hover { background: var(--red-pale); }
-
-        /* ── BADGES ── */
-        .badges-row { display: flex; flex-wrap: wrap; gap: 6px; }
-        .vip-badge {
-            background: var(--gold-pale); color: var(--gold-dark);
-            border: 1px solid var(--border-gold);
-            padding: 5px 10px; border-radius: 6px;
-            font-size: 0.72rem; font-weight: 700;
-            display: inline-flex; align-items: center; gap: 4px;
-        }
-        .yellow-flag {
-            background: var(--orange-pale); color: var(--orange);
-            border: 1px solid rgba(214,137,16,0.3);
-            padding: 5px 10px; border-radius: 6px;
-            font-size: 0.72rem; font-weight: 700;
-            display: inline-flex; align-items: center; gap: 4px;
-        }
-        .red-flag {
-            background: var(--red-pale); color: var(--red);
-            border: 1px solid rgba(192,57,43,0.25);
-            padding: 5px 10px; border-radius: 6px;
-            font-size: 0.72rem; font-weight: 700;
-            display: inline-flex; align-items: center; gap: 4px;
-        }
-
-        /* ── REVIEW BOX ── */
-        .review-box {
-            background: var(--gold-pale); border: 1px solid var(--border-gold);
-            padding: 12px; border-radius: var(--radius-sm); margin-top: 4px;
-        }
-        .review-box p { margin: 0; font-size: 0.78rem; color: var(--gold-dark); font-weight: 700; }
-        .review-box .stars { font-size: 0.85rem; margin: 4px 0; }
-        .review-box .comment { color: var(--text-muted); font-style: italic; font-weight: 400; }
-
-        /* ── ASK REVIEW BUTTON ── */
-        .btn-ask-review {
-            background: none; border: 1.5px solid var(--green);
-            color: var(--green); padding: 8px 14px;
-            border-radius: var(--radius-sm); cursor: pointer;
-            font-size: 0.75rem; font-weight: 700;
-            font-family: 'Inter', sans-serif;
-            width: 100%; margin-top: 4px; transition: all 0.2s;
-        }
-        .btn-ask-review:hover { background: var(--green); color: white; }
-
-        /* ── MODAL ── */
-        .modal {
-            display: none; position: fixed; z-index: 999;
-            left: 0; top: 0; width: 100%; height: 100%;
-            background: rgba(20,16,12,0.7);
-            backdrop-filter: blur(8px);
-            justify-content: center; align-items: center;
-        }
-        .modal-content {
-            background: white; padding: 28px;
-            border-radius: var(--radius-xl);
-            width: 90%; max-width: 400px;
-            box-shadow: 0 30px 80px rgba(0,0,0,0.3);
-            animation: modalIn 0.22s ease-out;
-        }
-        @keyframes modalIn { from { opacity:0; transform:translateY(16px) scale(0.97); } to { opacity:1; transform:none; } }
-        .modal-content h3 {
-            font-size: 1.4rem; margin-bottom: 20px;
-            color: var(--text-main);
-        }
-        .modal-label {
-            font-size: 0.68rem; font-weight: 700;
-            color: var(--text-muted); display: block;
-            margin-bottom: 5px; margin-top: 12px;
-            letter-spacing: 0.5px; text-transform: uppercase;
-        }
-        .modal-input {
-            width: 100%; padding: 12px 14px;
-            background: var(--input-bg);
-            border: 1.5px solid transparent;
-            border-radius: var(--radius-md);
-            font-family: 'Inter', sans-serif;
-            font-size: 14px; color: var(--text-main);
-            outline: none; transition: all 0.2s;
-            margin-bottom: 0;
-        }
-        .modal-input:focus {
-            background: white; border-color: var(--gold);
-            box-shadow: 0 0 0 3px rgba(201,168,76,0.12);
-        }
-        .modal-row { display: flex; gap: 10px; margin-top: 12px; }
-        .modal-row > div { flex: 1; }
-        .btn-save {
-            width: 100%; padding: 14px;
-            background: var(--charcoal); color: white;
-            border: none; border-radius: var(--radius-md);
-            font-size: 0.9rem; font-weight: 700;
-            font-family: 'Inter', sans-serif;
-            cursor: pointer; margin-top: 18px; transition: background 0.2s;
-        }
-        .btn-save:hover { background: var(--charcoal-soft); }
-        .btn-modal-cancel {
-            width: 100%; background: none; border: none;
-            color: var(--text-hint); padding: 13px;
-            cursor: pointer; font-family: 'Inter', sans-serif;
-            font-size: 0.85rem; font-weight: 500; margin-top: 4px;
-            transition: color 0.2s;
-        }
-        .btn-modal-cancel:hover { color: var(--text-main); }
-
-        /* ── FAB ── */
-        .action-bar { position: fixed; bottom: 24px; right: 20px; z-index: 90; }
-        .btn-add {
-            background: var(--charcoal); color: white;
-            border: none; width: 56px; height: 56px;
-            border-radius: 50%; font-size: 22px;
-            box-shadow: 0 8px 24px rgba(26,23,20,0.3);
-            cursor: pointer; display: flex;
-            justify-content: center; align-items: center;
-            transition: background 0.2s, transform 0.15s;
-        }
-        .btn-add:hover { background: var(--gold); transform: scale(1.08); }
-
-        /* ── WAITLIST CARD ── */
-        .wl-group-header {
-            font-size: 0.68rem; font-weight: 700;
-            text-transform: uppercase; letter-spacing: 1.5px;
-            color: var(--gold-dark); padding: 10px 0 6px;
-            border-bottom: 1px solid var(--gold-pale);
-            margin-bottom: 8px; margin-top: 16px;
-        }
-        .wl-card {
-            background: white; border-radius: var(--radius-md);
-            border: 1px solid var(--border);
-            border-left: 4px solid var(--gold);
-            padding: 14px 16px; margin-bottom: 8px;
-            display: flex; align-items: center;
-            justify-content: space-between; gap: 12px;
-        }
-        .wl-card.contacted { opacity: 0.5; border-left-color: #27AE60; }
-        .wl-name { font-weight: 700; font-size: 0.9rem; color: var(--text-main); }
-        .wl-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 3px; }
-        .wl-actions { display: flex; gap: 6px; flex-shrink: 0; }
-        .btn-wl-contact {
-            background: #25D366; color: white;
-            border: none; border-radius: var(--radius-sm);
-            padding: 8px 12px; font-size: 0.75rem; font-weight: 700;
-            font-family: 'Inter', sans-serif; cursor: pointer;
-            transition: background 0.2s; white-space: nowrap;
-        }
-        .btn-wl-contact:hover { background: #1da851; }
-        .btn-wl-remove {
-            background: var(--red-pale); color: var(--red);
-            border: 1px solid rgba(192,57,43,0.2);
-            border-radius: var(--radius-sm);
-            padding: 8px 10px; font-size: 0.75rem; font-weight: 700;
-            font-family: 'Inter', sans-serif; cursor: pointer;
-            transition: all 0.2s;
-        }
-        .btn-wl-remove:hover { background: var(--red); color: white; }
-
-        /* ── MISC ── */
-        .hidden { display: none !important; }
-
-        .section-title-staff {
-            font-size: 0.65rem; font-weight: 700; color: var(--gold-dark);
-            text-transform: uppercase; letter-spacing: 2px;
-            margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
-        }
-        .section-title-staff::before {
-            content: ''; display: block; width: 3px; height: 14px;
-            background: var(--gold); border-radius: 2px;
-        }
-        .empty-state {
-            text-align: center; padding: 50px 20px;
-            color: var(--text-hint); font-size: 0.85rem;
-        }
-        .empty-state .icon { font-size: 2rem; margin-bottom: 8px; }
-
-        /* ── BLOCK SLOTS ── */
-        .block-slot-btn {
-            padding: 10px 4px; text-align: center;
-            background: white; border: 1.5px solid var(--border);
-            border-radius: var(--radius-sm); cursor: pointer;
-            font-size: 0.75rem; font-weight: 600;
-            color: var(--text-main); font-family: 'Inter', sans-serif;
-            transition: all 0.15s;
-        }
-        .block-slot-btn:hover { border-color: var(--red); color: var(--red); }
-        .block-slot-btn.selected { background: var(--red); color: white; border-color: var(--red); }
-        .block-slot-btn.already-blocked { background: var(--input-bg); color: var(--text-hint); cursor: default; border-style: dashed; }
-
-        /* ── CURRENT BLOCK ITEM ── */
-        .block-item {
-            display: flex; justify-content: space-between; align-items: flex-start;
-            padding: 13px 0; border-bottom: 1px solid var(--cream-dark);
-        }
-        .block-item:last-child { border-bottom: none; padding-bottom: 0; }
-        .block-item-date { font-weight: 700; font-size: 0.88rem; color: var(--text-main); margin-bottom: 4px; }
-        .block-item-type { font-size: 0.75rem; color: var(--text-muted); }
-        .btn-unblock {
-            background: var(--red-pale); color: var(--red);
-            border: 1px solid rgba(192,57,43,0.2);
-            padding: 6px 12px; border-radius: var(--radius-sm);
-            font-size: 0.72rem; font-weight: 700;
-            font-family: 'Inter', sans-serif; cursor: pointer;
-            transition: all 0.2s; flex-shrink: 0;
-        }
-        .btn-unblock:hover { background: var(--red); color: white; }
-    </style>
+    <script type="module" src="js/staff.js"></script>
+    <script type="module" src="js/sw-register.js"></script>
 </head>
 <body>
 
@@ -515,114 +24,98 @@
     <div id="login-view" class="container">
         <div class="login-logo">Tawelty<span>.</span></div>
         <div class="login-sub">Staff Portal · Secure Access</div>
-        <input type="text" id="email" placeholder="Username" autocomplete="off">
-        <input type="password" id="password" placeholder="Password" onkeydown="if(event.key==='Enter') login()">
-        <button class="btn-login" onclick="login()">Enter Dashboard →</button>
-        <p id="login-msg" class="hidden"></p>
+        <input type="text" id="email" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none">
+        <input type="password" id="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+        <button type="button" class="btn-login" data-action="login">Enter Dashboard →</button>
+        <p id="login-msg" class="hidden" role="alert"></p>
         <div style="margin-top:20px; text-align:center;">
-            <a href="index_ar.html" style="font-size:0.78rem; color:rgba(255,255,255,0.4); text-decoration:none; font-family:'Inter',sans-serif; border:1px solid rgba(255,255,255,0.15); padding:6px 16px; border-radius:20px; transition:all 0.2s;" onmouseover="this.style.color='var(--gold)';this.style.borderColor='var(--gold)'" onmouseout="this.style.color='rgba(255,255,255,0.4)';this.style.borderColor='rgba(255,255,255,0.15)'">عربية 🇸🇾</a>
+            <a href="index_ar.html" class="lang-pill" lang="ar">عربية 🇸🇾</a>
         </div>
     </div>
 
     <!-- ── DASHBOARD ── -->
     <div id="dashboard-view" class="container hidden">
 
-        <!-- Header -->
         <div class="dash-header">
             <div>
                 <div class="dash-logo">Tawelty<span>.</span></div>
                 <div id="manager-title">Loading…</div>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
-                    <a href="index_ar.html" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:rgba(255,255,255,0.6); font-size:0.75rem; font-weight:500; font-family:'Inter',sans-serif; padding:7px 14px; border-radius:20px; cursor:pointer; text-decoration:none;">عربية</a>
-                    <button class="btn-logout" onclick="logout()">Sign Out</button>
-                </div>
+                <a href="index_ar.html" class="lang-pill small" lang="ar">عربية</a>
+                <button type="button" class="btn-logout" data-action="logout">Sign Out</button>
+            </div>
         </div>
 
-        <!-- Tabs -->
-        <div class="view-tabs">
-            <button id="tab-active" class="tab-btn active" onclick="setView('active')">🔴 Live</button>
-            <button id="tab-past"   class="tab-btn" onclick="setView('past')">Past</button>
-            <button id="tab-history" class="tab-btn" onclick="setView('history')">Canceled</button>
-            <button id="tab-blocked" class="tab-btn" onclick="setView('blocked')">🚫 Blocked</button>
-            <button id="tab-waitlist" class="tab-btn" onclick="setView('waitlist')" style="color:var(--gold-dark); border:1.5px solid var(--border-gold);">⏳ Waitlist</button>
-            <button id="tab-profile" class="tab-btn" onclick="setView('profile')" style="color:var(--blue); border:1.5px solid rgba(36,113,163,0.3);">✨ Profile</button>
-            <button id="btn-pause-today" class="tab-btn" onclick="togglePauseToday()">⏸ Pause</button>
+        <div class="view-tabs" role="tablist">
+            <button type="button" id="tab-active" class="tab-btn active" data-action="setView" data-view="active">🔴 Live</button>
+            <button type="button" id="tab-past" class="tab-btn" data-action="setView" data-view="past">Past</button>
+            <button type="button" id="tab-history" class="tab-btn" data-action="setView" data-view="history">Canceled</button>
+            <button type="button" id="tab-blocked" class="tab-btn" data-action="setView" data-view="blocked">🚫 Blocked</button>
+            <button type="button" id="tab-waitlist" class="tab-btn" data-action="setView" data-view="waitlist" style="color:var(--gold-dark); border:1.5px solid var(--border-gold);">⏳ Waitlist</button>
+            <button type="button" id="tab-profile" class="tab-btn" data-action="setView" data-view="profile" style="color:var(--blue); border:1.5px solid rgba(36,113,163,0.3);">✨ Profile</button>
+            <button type="button" id="btn-pause-today" class="tab-btn" data-action="togglePauseToday">⏸ Pause</button>
         </div>
 
-        <!-- Search bar -->
         <div id="search-bar" style="margin-bottom:10px; position:relative;">
-            <input type="text" id="booking-search" placeholder="🔍 Search by name or phone…"
-                oninput="filterBookings(this.value)"
-                style="width:100%; padding:11px 16px; background:white; border:1.5px solid var(--border); border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:0.88rem; color:var(--text-main); outline:none; transition:border 0.2s; box-sizing:border-box;"
-                onfocus="this.style.borderColor='var(--gold)'" onblur="this.style.borderColor='var(--border)'">
+            <input type="search" id="booking-search" placeholder="🔍 Search by name or phone…" aria-label="Search by name or phone…"
+                style="width:100%; padding:11px 16px; background:white; border:1.5px solid var(--border); border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:0.88rem; color:var(--text-main); outline:none; transition:border 0.2s; box-sizing:border-box;">
         </div>
         <div class="stats-grid">
-            <div class="time-card" id="current-hour-display">--:--:--</div>
+            <div class="time-card" id="current-hour-display" dir="ltr">--:--:--</div>
             <div class="stat-card">
                 <span class="stat-val" id="live-guests">0</span>
-                <span class="stat-limit" id="max-guests">/ 0 Cap</span>
+                <span class="stat-limit" id="max-guests">/ 0</span>
                 <span class="stat-label">Live Guests</span>
             </div>
             <div class="stat-card">
                 <span class="stat-val" id="live-tables">0</span>
-                <span class="stat-limit" id="max-tables">/ 0 Tables</span>
+                <span class="stat-limit" id="max-tables">/ 0</span>
                 <span class="stat-label">Live Tables</span>
             </div>
         </div>
 
-        <!-- Bookings -->
-        <div id="bookings-list">
+        <div id="bookings-list" aria-live="polite">
             <div class="empty-state"><div class="icon">⏳</div>Connecting…</div>
         </div>
 
         <!-- ── BLOCKED DATES PANEL ── -->
         <div id="blocked-panel" class="hidden">
-
             <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
                 <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">Manage Blocked Dates</div>
                 <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">Block full days or specific time slots — customers won't be able to book them online.</div>
             </div>
 
-            <!-- ADD NEW BLOCK CARD -->
             <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:14px;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--gold-dark); text-transform:uppercase; letter-spacing:2px; margin-bottom:16px; display:flex; align-items:center; gap:8px;">
                     <span style="width:3px; height:14px; background:var(--gold); border-radius:2px; display:inline-block;"></span>
                     Add New Block
                 </div>
 
-                <label class="modal-label">Select Date</label>
-                <input type="date" id="block-date" class="modal-input" style="margin-bottom:14px;" onchange="onBlockDateChange()">
+                <label class="modal-label" for="block-date">Select Date</label>
+                <input type="date" id="block-date" class="modal-input" style="margin-bottom:14px;">
 
                 <label class="modal-label">Block Type</label>
                 <div style="display:flex; gap:8px; margin-bottom:14px;">
-                    <button id="block-type-full" class="tab-btn active" style="flex:1; border:1.5px solid var(--charcoal);" onclick="setBlockType('full')">🚫 Full Day</button>
-                    <button id="block-type-slots" class="tab-btn" style="flex:1; border:1.5px solid var(--border);" onclick="setBlockType('slots')">🕐 Specific Times</button>
+                    <button type="button" id="block-type-full" class="tab-btn active" style="flex:1; border:1.5px solid var(--charcoal);" data-action="setBlockType" data-type="full">🚫 Full Day</button>
+                    <button type="button" id="block-type-slots" class="tab-btn" style="flex:1; border:1.5px solid var(--border);" data-action="setBlockType" data-type="slots">🕐 Specific Times</button>
                 </div>
 
-                <!-- SLOT PICKER (shown when type = slots) -->
                 <div id="slot-picker" class="hidden">
                     <label class="modal-label">Select Time Slots to Block</label>
-                    <div id="block-slot-grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:14px;">
-                        <div style="grid-column:1/-1; text-align:center; color:var(--text-hint); font-size:0.82rem; padding:10px;">Select a date first</div>
-                    </div>
+                    <div id="block-slot-grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:14px;"></div>
                 </div>
 
-                <button onclick="saveBlock()" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s;">
-                    Save Block
-                </button>
+                <button type="button" data-action="saveBlock" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s;">Save Block</button>
                 <div id="block-save-msg" style="display:none; background:var(--green-pale); color:var(--green); border:1px solid rgba(39,174,96,0.25); padding:10px 14px; border-radius:var(--radius-sm); text-align:center; font-size:0.82rem; font-weight:600; margin-top:10px;"></div>
             </div>
 
-            <!-- CURRENT BLOCKS LIST -->
             <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--gold-dark); text-transform:uppercase; letter-spacing:2px; margin-bottom:16px; display:flex; align-items:center; gap:8px;">
                     <span style="width:3px; height:14px; background:var(--gold); border-radius:2px; display:inline-block;"></span>
                     Currently Blocked
                 </div>
-                <div id="current-blocks-list">
-                    <div class="empty-state" style="padding:20px 0;"><div class="icon">✅</div>No dates blocked.</div>
-                </div>
+                <div id="current-blocks-list"></div>
             </div>
         </div>
 
@@ -632,9 +125,7 @@
                 <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">Waitlist</div>
                 <div style="font-size:0.78rem; color:rgba(255,255,255,0.4);">Customers waiting for a slot to open up. Contact them via WhatsApp and mark as done.</div>
             </div>
-            <div id="waitlist-container">
-                <div class="empty-state"><div class="icon">⏳</div>Loading waitlist…</div>
-            </div>
+            <div id="waitlist-container"></div>
         </div>
 
         <!-- ── PROFILE EDITOR PANEL ── -->
@@ -647,46 +138,60 @@
             <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
                 <div class="section-title-staff">About Your Restaurant</div>
 
-                <label class="modal-label">Description</label>
-                <textarea id="prof-description" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:100px; transition:all 0.2s; margin-bottom:0;" placeholder="Tell customers about your restaurant — atmosphere, specialties, history…" oninput="this.style.borderColor='var(--gold)'"></textarea>
+                <label class="modal-label" for="prof-description">Description (English)</label>
+                <textarea id="prof-description" dir="ltr" class="prof-textarea" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Inter',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:100px; margin-bottom:12px;" placeholder="Tell customers about your restaurant — atmosphere, specialties, history…" maxlength="2000"></textarea>
+
+                <label class="modal-label" for="prof-description-ar">Description (Arabic)</label>
+                <textarea id="prof-description-ar" dir="rtl" class="prof-textarea" style="width:100%; padding:12px 14px; background:var(--input-bg); border:1.5px solid transparent; border-radius:var(--radius-md); font-family:'Cairo',sans-serif; font-size:14px; color:var(--text-main); outline:none; resize:vertical; min-height:100px; margin-bottom:12px;" placeholder="أخبر الزبائن عن مطعمك…" maxlength="2000"></textarea>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="modal-label" for="prof-phone">Restaurant phone (shown to guests)</label>
+                        <input type="tel" id="prof-phone" class="modal-input" dir="ltr" placeholder="+963 11 …" style="margin-bottom:0;">
+                    </div>
+                    <div>
+                        <label class="modal-label" for="prof-map">Google Maps link</label>
+                        <input type="url" id="prof-map" class="modal-input" dir="ltr" placeholder="https://maps.app.goo.gl/…" style="margin-bottom:0;">
+                    </div>
+                </div>
             </div>
 
             <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
                 <div class="section-title-staff">Photo Gallery</div>
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Add as many photos as you like. The main card image is set from the admin portal. These are extra gallery photos shown on the restaurant profile.</p>
+                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Add as many photos as you like. The first photo becomes the big picture on your profile, so a photo of your dining room works best. The card image is set from the admin portal.</p>
 
                 <div id="gallery-preview" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;"></div>
 
                 <div style="display:flex; gap:8px;">
-                    <input type="text" id="prof-gallery-url" class="modal-input" placeholder="Paste image URL…" style="flex:1; margin-bottom:0;">
-                    <input type="file" id="prof-gallery-file" accept="image/*" style="display:none;" onchange="handleGalleryUpload(event)">
-                    <button class="btn-upload" onclick="document.getElementById('prof-gallery-file').click()">📁</button>
-                    <button style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" onclick="addGalleryUrl()">Add</button>
+                    <input type="url" id="prof-gallery-url" class="modal-input" placeholder="Paste image URL…" style="flex:1; margin-bottom:0;" dir="ltr">
+                    <input type="file" id="prof-gallery-file" accept="image/*" style="display:none;">
+                    <button type="button" class="btn-upload" id="gallery-upload-btn" data-action="pickFile" data-target="prof-gallery-file" aria-label="Upload photo">📁</button>
+                    <button type="button" style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" data-action="addGalleryUrl">Add</button>
                 </div>
             </div>
 
             <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
                 <div class="section-title-staff">Menu</div>
-                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Upload menu as images or link a PDF.</p>
+                <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:14px; line-height:1.5;">Upload menu as images or add a link to your menu (PDF or web page).</p>
 
                 <div id="menu-preview" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
 
-                <label class="modal-label">Add Menu Image</label>
+                <label class="modal-label" for="prof-menu-url">Add Menu Image</label>
                 <div style="display:flex; gap:8px; margin-bottom:12px;">
-                    <input type="text" id="prof-menu-url" class="modal-input" placeholder="Paste menu image URL…" style="flex:1; margin-bottom:0;">
-                    <input type="file" id="prof-menu-file" accept="image/*" style="display:none;" onchange="handleMenuUpload(event)">
-                    <button class="btn-upload" onclick="document.getElementById('prof-menu-file').click()">📁</button>
-                    <button style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" onclick="addMenuUrl()">Add</button>
+                    <input type="url" id="prof-menu-url" class="modal-input" placeholder="Paste menu image URL…" style="flex:1; margin-bottom:0;" dir="ltr">
+                    <input type="file" id="prof-menu-file" accept="image/*" style="display:none;">
+                    <button type="button" class="btn-upload" id="menu-upload-btn" data-action="pickFile" data-target="prof-menu-file" aria-label="Upload image">📁</button>
+                    <button type="button" style="background:var(--charcoal); color:white; border:none; border-radius:var(--radius-sm); padding:0 14px; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; font-size:0.82rem;" data-action="addMenuUrl">Add</button>
                 </div>
 
-                <label class="modal-label">Menu PDF Link (optional)</label>
-                <input type="text" id="prof-menu-pdf" class="modal-input" placeholder="https://… link to your PDF menu" style="margin-bottom:0;">
+                <label class="modal-label" for="prof-menu-pdf">Menu link (optional)</label>
+                <input type="url" id="prof-menu-pdf" class="modal-input" placeholder="https://…" style="margin-bottom:0;" dir="ltr">
             </div>
 
-            <button onclick="saveProfile()" style="width:100%; padding:14px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.9rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s; margin-bottom:8px;">Save Profile</button>
+            <button type="button" id="btn-save-profile" data-action="saveProfile" style="width:100%; padding:14px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.9rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer; transition:background 0.2s; margin-bottom:8px;">Save Profile</button>
             <div id="profile-save-msg" style="display:none; background:var(--green-pale); color:var(--green); border:1px solid rgba(39,174,96,0.25); padding:12px; border-radius:var(--radius-sm); text-align:center; font-size:0.82rem; font-weight:600;"></div>
 
-            <!-- MATCH SCHEDULE — only shown for fan zone venues -->
+            <!-- MATCH SCHEDULE — fan zones only -->
             <div id="staff-matches-section" style="display:none; margin-top:16px;">
                 <div style="background:var(--charcoal); border-radius:var(--radius-lg); padding:20px 22px; margin-bottom:14px;">
                     <div style="font-family:'Playfair Display',serif; font-size:1.3rem; color:white; margin-bottom:4px;">⚽ Match Schedule</div>
@@ -695,16 +200,14 @@
 
                 <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
                     <div class="section-title-staff">Upcoming Matches</div>
-                    <div id="staff-matches-list">
-                        <div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:12px 0;">Loading…</div>
-                    </div>
+                    <div id="staff-matches-list"></div>
                 </div>
 
                 <div style="background:white; border-radius:var(--radius-lg); border:1px solid var(--border); padding:20px; margin-bottom:12px;">
                     <div class="section-title-staff">Add New Match / Event</div>
 
-                    <label class="modal-label">Event Type</label>
-                    <select id="staff-match-type" class="modal-input" onchange="updateMatchForm()" style="margin-bottom:12px;">
+                    <label class="modal-label" for="staff-match-type">Event Type</label>
+                    <select id="staff-match-type" class="modal-input" style="margin-bottom:12px;">
                         <option value="sport">⚽ Sports Match</option>
                         <option value="cinema">🎬 Cinema / Screening</option>
                         <option value="concert">🎵 Concert / Live Music</option>
@@ -713,27 +216,27 @@
 
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
                         <div>
-                            <label class="modal-label" id="label-team1">Team 1</label>
-                            <input type="text" id="staff-match-team1" class="modal-input" placeholder="e.g. France">
+                            <label class="modal-label" id="label-team1" for="staff-match-team1">Team 1</label>
+                            <input type="text" id="staff-match-team1" class="modal-input" placeholder="e.g. France" maxlength="60">
                         </div>
                         <div id="team2-field">
-                            <label class="modal-label" id="label-team2">Team 2</label>
-                            <input type="text" id="staff-match-team2" class="modal-input" placeholder="e.g. Morocco">
+                            <label class="modal-label" id="label-team2" for="staff-match-team2">Team 2</label>
+                            <input type="text" id="staff-match-team2" class="modal-input" placeholder="e.g. Morocco" maxlength="60">
                         </div>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
                         <div>
-                            <label class="modal-label">Date</label>
+                            <label class="modal-label" for="staff-match-date">Date</label>
                             <input type="date" id="staff-match-date" class="modal-input">
                         </div>
                         <div>
-                            <label class="modal-label">Kick-off Time</label>
+                            <label class="modal-label" for="staff-match-time">Kick-off Time</label>
                             <input type="time" id="staff-match-time" class="modal-input">
                         </div>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
                         <div>
-                            <label class="modal-label">Icon</label>
+                            <label class="modal-label" for="staff-match-emoji">Icon</label>
                             <select id="staff-match-emoji" class="modal-input">
                                 <option value="⚽">⚽ Football</option>
                                 <option value="🏀">🏀 Basketball</option>
@@ -747,1271 +250,70 @@
                             </select>
                         </div>
                         <div>
-                            <label class="modal-label">Spots Available</label>
-                            <input type="number" id="staff-match-capacity" class="modal-input" placeholder="e.g. 50">
+                            <label class="modal-label" for="staff-match-capacity">Spots Available</label>
+                            <input type="number" id="staff-match-capacity" class="modal-input" placeholder="e.g. 50" min="1" inputmode="numeric">
                         </div>
                     </div>
-                    <button onclick="staffAddMatch()" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer;">+ Add Match</button>
+                    <button type="button" data-action="staffAddMatch" style="width:100%; padding:13px; background:var(--charcoal); color:white; border:none; border-radius:var(--radius-md); font-size:0.88rem; font-weight:700; font-family:'Inter',sans-serif; cursor:pointer;">+ Add Match</button>
                     <div id="staff-match-msg" style="display:none; margin-top:10px; text-align:center; font-size:0.78rem; font-weight:600; color:var(--green);"></div>
                 </div>
             </div>
         </div>
 
-        <!-- FAB -->
         <div class="action-bar">
-            <button class="btn-add" onclick="openModal('add')">＋</button>
+            <button type="button" class="btn-add" data-action="openModal" data-mode="add" aria-label="New Reservation">＋</button>
         </div>
 
-        <audio id="notif-sound" src="data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjQ1LjEwMAAAAAAAAAAAAAAA//uQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWgAAAA0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//uQZAAABi0eU5sAAAAPo8pzYAAAACWjL0AAAACWjL0AAAAD/88AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//uQZAABAAABAAAAAAABAAAAAAABAAAAAAABAAAAAAABAAAAAAA=" preload="auto"></audio>
+        <audio id="notif-sound" preload="auto"></audio>
     </div>
 
     <!-- ── BOOKING MODAL ── -->
-    <div id="booking-modal" class="modal">
+    <div id="booking-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-content">
             <h3 id="modal-title">New Reservation</h3>
             <input type="hidden" id="edit-id">
-            <input type="hidden" id="m-match-id">
 
-            <label class="modal-label">Guest Name</label>
-            <input type="text" id="m-name" class="modal-input" placeholder="Name">
+            <label class="modal-label" for="m-name">Guest Name</label>
+            <input type="text" id="m-name" class="modal-input" placeholder="Name" maxlength="80">
 
-            <label class="modal-label" style="margin-top:12px;">Phone</label>
-            <input type="text" id="m-phone" class="modal-input" placeholder="Phone number">
+            <label class="modal-label" style="margin-top:12px;" for="m-phone">Phone</label>
+            <input type="tel" id="m-phone" class="modal-input" placeholder="Phone number" dir="ltr">
 
-            <!-- Fan zone: match selector -->
             <div id="m-match-row" style="display:none; margin-top:12px;">
-                <label class="modal-label">Match / Event</label>
-                <select id="m-match" class="modal-input" onchange="onMatchSelected()">
+                <label class="modal-label" for="m-match">Match / Event</label>
+                <select id="m-match" class="modal-input">
                     <option value="">Select a match…</option>
                 </select>
             </div>
 
-            <!-- Restaurant: date + time -->
             <div id="m-datetime-row">
                 <div class="modal-row">
                     <div>
-                        <label class="modal-label">Date</label>
+                        <label class="modal-label" for="m-date">Date</label>
                         <input type="date" id="m-date" class="modal-input">
                     </div>
                     <div>
-                        <label class="modal-label">Time</label>
-                        <select id="m-time" class="modal-input"></select>
+                        <label class="modal-label" for="m-time">Time</label>
+                        <select id="m-time" class="modal-input" dir="ltr"></select>
                     </div>
                 </div>
             </div>
 
             <div class="modal-row">
                 <div>
-                    <label class="modal-label">Guests</label>
-                    <input type="number" id="m-guests" class="modal-input" value="2" min="1">
+                    <label class="modal-label" for="m-guests">Guests</label>
+                    <input type="number" id="m-guests" class="modal-input" value="2" min="1" max="50" inputmode="numeric">
                 </div>
                 <div id="m-duration-row">
-                    <label class="modal-label">Duration (hrs)</label>
-                    <input type="number" id="m-duration" class="modal-input" value="3" min="1">
+                    <label class="modal-label" for="m-duration">Duration (hrs)</label>
+                    <input type="number" id="m-duration" class="modal-input" value="3" min="1" max="8" step="0.5" inputmode="decimal">
                 </div>
             </div>
 
-            <button class="btn-save" onclick="saveBooking()">Save Booking</button>
-            <button class="btn-modal-cancel" onclick="closeModal()">Cancel</button>
+            <button type="button" class="btn-save" data-action="saveBooking">Save Booking</button>
+            <button type="button" class="btn-modal-cancel" data-action="closeModal">Cancel</button>
         </div>
     </div>
 
-<!-- ==========================================
-     ALL ORIGINAL JS — UNCHANGED
-     ========================================== -->
-<script type="module">
-    // ── DAMASCUS TIME (UTC+3, no DST) ──
-    // Damascus is always UTC+3. We shift Date.now() by +3h then use UTC methods
-    // so getUTCHours() returns the correct Damascus hour regardless of browser timezone.
-    const damascusNow = () => new Date(Date.now() + 3 * 60 * 60 * 1000);
-    const damascusDateStr = () => {
-        const d = damascusNow();
-        return d.toISOString().split('T')[0];
-    };
-    const damascusHour = () => damascusNow().getUTCHours();
-    const damascusMinute = () => damascusNow().getUTCMinutes();
-    const damascusSecond = () => damascusNow().getUTCSeconds();
-    const damascusMinutes = () => damascusHour() * 60 + damascusMinute();
-
-
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-    import { getFirestore, collection, doc, getDoc, updateDoc, addDoc, query, where, onSnapshot, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-    import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyCwphvl0-46YHHS-Vpvq4hpqZAxVNZamC8", // ADD YOUR REAL API KEY HERE
-      authDomain: "tawelty-realtime.firebaseapp.com",
-      projectId: "tawelty-realtime",
-      storageBucket: "tawelty-realtime.firebasestorage.app",
-      messagingSenderId: "127610217841",
-      appId: "1:127610217841:web:9535aedf4a06c645c9c2d0"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-    const storage = getStorage(app);
-
-    const AUDIO_SRC = "https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.m4a";
-
-    let currentRestaurant = "";
-    let currentRestaurantNameAr = "";
-    let maxGuests = 0;
-    let maxTables = 0;
-    let openTime = 12;
-    let closeTime = 22;
-    let vipThreshold = 3;
-    let latestSnapshot = null;
-    let unsubscribe = null;
-    window.currentView = 'active';
-
-    window.onload = () => {
-        setInterval(recalculateDashboard, 10000);
-        document.getElementById('notif-sound').src = AUDIO_SRC;
-
-        const unlocker = () => {
-            const sound = document.getElementById('notif-sound');
-            if (sound) {
-                sound.muted = true;
-                sound.play().then(() => { sound.pause(); sound.currentTime = 0; sound.muted = false; }).catch(e => {});
-            }
-            document.removeEventListener('click', unlocker);
-            document.removeEventListener('touchstart', unlocker);
-        };
-        document.addEventListener('click', unlocker);
-        document.addEventListener('touchstart', unlocker);
-    };
-
-    // ── AUTH ──
-    window.login = () => {
-        const rawUsername = document.getElementById('email').value.trim().toLowerCase().replace(/\s+/g, '_');
-        const pass = document.getElementById('password').value;
-        const sound = document.getElementById('notif-sound');
-        if (sound) { sound.play().catch(e => {}); sound.pause(); }
-
-        // Convert username to email automatically
-        const email = rawUsername.includes('@') ? rawUsername : `${rawUsername}@tawelty.com`;
-        isExplicitLogin = true;
-
-        signInWithEmailAndPassword(auth, email, pass).catch(e => {
-            isExplicitLogin = false;
-            const msg = document.getElementById('login-msg');
-            msg.innerText = "Login failed. Check your username and password.";
-            msg.classList.remove('hidden');
-        });
-    };
-
-    window.logout = () => {
-        if (unsubscribe) unsubscribe();
-        signOut(auth).then(() => { window.location.reload(); });
-    };
-
-    let isExplicitLogin = false;
-
-    onAuthStateChanged(auth, async (user) => {
-        if (user) {
-            try {
-                const managerSnap = await getDoc(doc(db, "managers", user.email));
-                if (!managerSnap.exists()) {
-                    if (user.email === "admin@tawelty.com") {
-                        if (isExplicitLogin) {
-                            // User typed admin credentials — redirect to admin portal
-                            window.location.href = "../admin.html";
-                        } else {
-                            // Auto-restored admin session — sign out silently, show login
-                            await signOut(auth);
-                            document.getElementById('login-view').classList.remove('hidden');
-                            document.getElementById('dashboard-view').classList.add('hidden');
-                        }
-                        return;
-                    }
-                    // Unknown account — sign out
-                    await signOut(auth);
-                    document.getElementById('login-view').classList.remove('hidden');
-                    document.getElementById('dashboard-view').classList.add('hidden');
-                    const msg = document.getElementById('login-msg');
-                    msg.innerText = "This account does not have staff access.";
-                    msg.classList.remove('hidden');
-                    return;
-                }
-
-                document.getElementById('login-view').classList.add('hidden');
-                document.getElementById('dashboard-view').classList.remove('hidden');
-
-                currentRestaurant = managerSnap.data().restaurant;
-                document.getElementById('manager-title').innerText = currentRestaurant;
-
-                const q = query(collection(db, "restaurants"), where("name", "==", currentRestaurant));
-                const resSnap = await getDocs(q);
-                if (!resSnap.empty) {
-                    const d = resSnap.docs[0].data();
-                    currentResDocId = resSnap.docs[0].id;
-                    currentResData = d;
-                    currentRestaurantNameAr = d.nameAr || currentRestaurant;
-                    maxGuests = d.capacity || 20;
-                    maxTables = d.tables || 10;
-                    openTime = d.openTime || 12;
-                    closeTime = d.closeTime || 22;
-                    vipThreshold = d.vipThreshold || 3;
-                    document.getElementById('max-guests').innerText = "/ " + maxGuests + " Cap";
-                    document.getElementById('max-tables').innerText = "/ " + maxTables + " Tables";
-
-                    const todayStr = damascusDateStr();
-                    const btnPause = document.getElementById('btn-pause-today');
-                    if (d.closedDates && d.closedDates.includes(todayStr)) {
-                        btnPause.innerText = "▶ Re-Open Today";
-                        btnPause.classList.add('paused');
-                    }
-                }
-                startRealtimeListener();
-
-            } catch (error) {
-                console.error(error);
-                signOut(auth);
-            }
-        } else {
-            document.getElementById('login-view').classList.remove('hidden');
-            document.getElementById('dashboard-view').classList.add('hidden');
-        }
-    });
-
-    // ── REALTIME ──
-    function startRealtimeListener() {
-        if (!currentRestaurant) return;
-        const sound = document.getElementById('notif-sound');
-        const q = query(collection(db, "reservations"), where("restaurant", "==", currentRestaurant));
-        let isFirstLoad = true;
-
-        unsubscribe = onSnapshot(q, async (snapshot) => {
-            latestSnapshot = snapshot;
-            recalculateDashboard();
-            await renderListFromSnapshot(snapshot);
-
-            if (!isFirstLoad) {
-                snapshot.docChanges().forEach((change) => {
-                    if (change.type === "added") {
-                        const d = change.doc.data();
-                        if (!d.archived && d.source !== "Manager" && d.status === "Pending") {
-                            sound.currentTime = 0;
-                            sound.play().catch(e => console.log("Sound error:", e));
-                            if ("vibrate" in navigator) navigator.vibrate([200, 100, 200]);
-                        }
-                    }
-                });
-            }
-            isFirstLoad = false;
-        });
-    }
-
-    // ── CRM HISTORY ──
-    window.checkCustomerHistory = async (phone) => {
-        if (!phone || phone.trim() === "" || phone === "N/A") return { cancels: 0, noShows: 0, successes: 0 };
-        const q = query(collection(db, "reservations"), where("phone", "==", phone));
-        try {
-            const snapshot = await getDocs(q);
-            let cancels = 0, noShows = 0, successes = 0;
-            const ninetyDaysAgo = new Date();
-            ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-            const cutoff = ninetyDaysAgo.toISOString().split('T')[0];
-
-            snapshot.forEach(doc => {
-                const data = doc.data();
-                if (data.status === "Accepted" || data.status === "Seated" || data.status === "Finished") successes++;
-                if (data.date && data.date >= cutoff) {
-                    if (data.status === "No-Show") noShows++;
-                    else if (data.archived === true || data.status === "Declined") cancels++;
-                }
-            });
-            return { cancels, noShows, successes };
-        } catch (e) { return { cancels: 0, noShows: 0, successes: 0 }; }
-    };
-
-    window.togglePauseToday = async () => {
-        if (!currentRestaurant) return;
-        const btn = document.getElementById('btn-pause-today');
-        const originalText = btn.innerText;
-        btn.innerText = "Wait…";
-
-        try {
-            const todayStr = damascusDateStr();
-            const q = query(collection(db, "restaurants"), where("name", "==", currentRestaurant));
-            const snap = await getDocs(q);
-
-            if (!snap.empty) {
-                const resDoc = snap.docs[0];
-                let closedDates = resDoc.data().closedDates || [];
-
-                if (closedDates.includes(todayStr)) {
-                    closedDates = closedDates.filter(d => d !== todayStr);
-                    await updateDoc(doc(db, "restaurants", resDoc.id), { closedDates });
-                    btn.innerText = "⏸ Pause";
-                    btn.classList.remove('paused');
-                    alert("Bookings RE-OPENED for today.");
-                } else {
-                    if (confirm("Stop all new online bookings for today?")) {
-                        closedDates.push(todayStr);
-                        await updateDoc(doc(db, "restaurants", resDoc.id), { closedDates });
-                        btn.innerText = "▶ Re-Open Today";
-                        btn.classList.add('paused');
-                        alert("Bookings PAUSED for today.");
-                    } else { btn.innerText = originalText; }
-                }
-            }
-        } catch (e) { alert("Error updating status."); btn.innerText = originalText; }
-    };
-
-    // setView is defined below alongside the blocked dates feature
-
-    function recalculateDashboard() {
-        if (!latestSnapshot) return;
-        const now = damascusNow();
-        const h = damascusHour();
-        const m = damascusMinute().toString().padStart(2, '0');
-        const s = damascusSecond().toString().padStart(2, '0');
-        document.getElementById('current-hour-display').innerText = `${h}:${m}:${s}`;
-
-        let liveGuests = 0, liveTables = 0;
-        const todayStr = damascusDateStr();
-
-        latestSnapshot.forEach(doc => {
-            const data = doc.data();
-            if (data.date === todayStr && !data.archived) {
-                if (data.status === 'Seated') {
-                    // Seated = physically in the restaurant, count immediately
-                    liveGuests += parseInt(data.persons);
-                    liveTables += Math.ceil(parseInt(data.persons) / 4);
-                } else if (data.status === 'Accepted') {
-                    // Accepted = check time window
-                    const startHour = parseInt(data.time.split(':')[0]);
-                    const startMin = parseInt(data.time.split(':')[1]) || 0;
-                    const endHour = startHour + (data.duration || 3);
-                    const nowMinutes = h * 60 + damascusMinute();
-                    const startMinutes = startHour * 60 + startMin;
-                    const endMinutes = endHour * 60;
-                    if (nowMinutes >= startMinutes && nowMinutes < endMinutes) {
-                        liveGuests += parseInt(data.persons);
-                        liveTables += Math.ceil(parseInt(data.persons) / 4);
-                    }
-                }
-            }
-        });
-
-        const gEl = document.getElementById('live-guests');
-        gEl.innerText = liveGuests;
-        document.getElementById('live-tables').innerText = liveTables;
-
-        if (liveGuests >= maxGuests) gEl.style.color = "var(--red)";
-        else if (liveGuests >= maxGuests * 0.8) gEl.style.color = "var(--orange)";
-        else gEl.style.color = "var(--text-main)";
-    }
-
-    async function renderListFromSnapshot(snapshot) {
-        const list = document.getElementById('bookings-list');
-        const allDocs = [];
-        // Use local date to avoid UTC timezone issues
-        const now = damascusNow();
-        const todayStr = damascusDateStr();
-
-        snapshot.forEach(doc => {
-            const d = doc.data();
-            if (window.currentView === 'active') {
-                // Seated always stays in Live regardless of date
-                if (d.status === 'Seated') {
-                    allDocs.push({ id: doc.id, ...d });
-                }
-                // Pending/Accepted only count as Live if today or in the future
-                else if (!d.archived && (d.status === 'Pending' || d.status === 'Accepted') && d.date >= todayStr) {
-                    allDocs.push({ id: doc.id, ...d });
-                }
-            } else if (window.currentView === 'past') {
-                // Past = finished/no-show from any date, OR old pending/accepted bookings from past dates
-                if (!d.archived && d.status !== 'Declined' && d.status !== 'Seated') {
-                    if (d.status === 'Finished' || d.status === 'No-Show' || d.date < todayStr) {
-                        allDocs.push({ id: doc.id, ...d });
-                    }
-                }
-            } else if (window.currentView === 'history') {
-                if (d.archived || d.status === 'Declined') allDocs.push({ id: doc.id, ...d });
-            }
-        });
-
-        if (allDocs.length === 0) {
-            list.innerHTML = `<div class="empty-state"><div class="icon">📋</div>No ${window.currentView} bookings.</div>`;
-            return;
-        }
-
-        allDocs.sort((a, b) => {
-            if (a.date !== b.date) return window.currentView === 'active' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date);
-            return parseInt(a.time) - parseInt(b.time);
-        });
-
-        let html = '';
-        let lastDate = null;
-
-        for (const b of allDocs) {
-            if (b.date !== lastDate) {
-                const dStr = new Date(b.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-                html += `<div class="date-header">${dStr}</div>`;
-                lastDate = b.date;
-            }
-
-            let history = { cancels: 0, noShows: 0, successes: 0 };
-            if (b.status === 'Pending' || window.currentView === 'active') {
-                history = await window.checkCustomerHistory(b.phone);
-            }
-
-            let badgesHtml = "<div class='badges-row'>";
-            if (history.successes >= vipThreshold) badgesHtml += `<div class="vip-badge">🌟 VIP · ${history.successes} Visits</div>`;
-            if (history.noShows >= 2) badgesHtml += `<div class="red-flag">🚩 ${history.noShows} No-Shows (90 days)</div>`;
-            else if (history.cancels >= 3) badgesHtml += `<div class="yellow-flag">⚠️ ${history.cancels} Cancels (90 days)</div>`;
-            badgesHtml += "</div>";
-
-            const safeName  = b.name.replace(/'/g, "\\'");
-            const safePhone = (b.phone || "").replace(/'/g, "\\'");
-            let buttons = '';
-            const cardClass = `status-${b.status}`;
-
-            if (window.currentView === 'active' || window.currentView === 'past') {
-                if (b.status === 'Pending') {
-                    buttons = `<div class="btn-decision-row">
-                        <button class="btn-decision btn-accept" onclick="updateBookingStatus('${b.id}','Accepted',true,'${safePhone}','${safeName}')">✓ Accept</button>
-                        <button class="btn-decision btn-decline" onclick="updateBookingStatus('${b.id}','Declined',true,'${safePhone}','${safeName}')">✕ Decline</button>
-                    </div>`;
-                } else if (b.status === 'Accepted' && window.currentView === 'active') {
-                    const checkinLabel = currentResData && currentResData.venueType === 'fanzone' ? '✅ Checked In' : '✅ Seated';
-                    buttons = `<div class="btn-decision-row">
-                        <button class="btn-decision btn-seated" onclick="updateBookingStatus('${b.id}','Seated',false)">${checkinLabel}</button>
-                        <button class="btn-decision btn-noshow" onclick="updateBookingStatus('${b.id}','No-Show',false)">🚫 No-Show</button>
-                    </div>`;
-                } else if (b.status === 'Seated') {
-                    // Always show Finish button for Seated — regardless of date
-                    buttons = `<div class="btn-decision-row">
-                        <button class="btn-decision btn-finish" onclick="updateBookingStatus('${b.id}','Finished',false)">🏁 Mark as Finished — Clear Table</button>
-                    </div>`;
-                } else if (b.status === 'Finished') {
-                    buttons = `<div class="status-label" style="color:var(--text-muted);">🏁 COMPLETED</div>`;
-                } else if (b.status === 'No-Show') {
-                    buttons = `<div class="status-label" style="color:var(--red);">🚫 NO-SHOW</div>`;
-                } else {
-                    buttons = `<div class="status-label" style="color:var(--green);">✅ ACCEPTED</div>`;
-                }
-
-                buttons += `<div class="actions">
-                    <button class="btn-icon" onclick="openModal('edit','${b.id}','${safeName}','${safePhone}','${b.date}','${b.time}',${b.persons},${b.duration||3})">✏️</button>
-                    <button class="btn-icon delete" onclick="archiveBooking('${b.id}')" style="color:var(--red);">🗑</button>
-                </div>`;
-            } else {
-                buttons = `<div class="status-label" style="color:var(--text-hint);">❌ ${b.status}</div>`;
-            }
-
-            let reviewHtml = '';
-            if (b.isReviewed) {
-                const stars = '⭐'.repeat(b.rating);
-                const comment = b.reviewText ? `<div class="comment">"${b.reviewText}"</div>` : '';
-                reviewHtml = `<div class="review-box">
-                    <p>Customer Review:</p>
-                    <div class="stars">${stars}</div>
-                    ${comment}
-                </div>`;
-            }
-
-            let askReviewBtn = '';
-            if (b.date < todayStr && (b.status === 'Accepted' || b.status === 'Seated' || b.status === 'Finished') && !b.isReviewed && b.phone && b.phone !== "N/A") {
-                askReviewBtn = `<button class="btn-ask-review" onclick="askForReview('${safePhone}','${safeName}')">📲 Ask for Review via WhatsApp</button>`;
-            }
-
-            let reminderBtn = '';
-            if (b.status === 'Accepted' && b.date >= todayStr && b.phone && b.phone !== "N/A") {
-                reminderBtn = `<button class="btn-ask-review" style="background:rgba(52,152,219,0.08); color:#2980b9; border-color:rgba(52,152,219,0.25);" onclick="sendReminder('${safePhone}','${safeName}','${b.date}','${b.time}','${b.persons}')">⏰ Send Reminder via WhatsApp</button>`;
-            }
-
-            html += `
-            <div class="booking-card ${cardClass}">
-                <div class="card-header" style="display:flex; justify-content:space-between; align-items:flex-start;">
-                    <h3 class="card-title">${b.name}</h3>
-                </div>
-                <div class="card-meta">
-                    ${b.matchName ? `<span style="color:var(--gold-dark); font-weight:700;">${b.matchName}</span>` : ''}
-                    <span>🕒 ${b.time}</span>
-                    <span>👤 ${b.persons} guests</span>
-                    <span>📞 ${b.phone}</span>
-                </div>
-                ${badgesHtml}
-                ${buttons}
-                ${reviewHtml}
-                ${reminderBtn}
-                ${askReviewBtn}
-            </div>`;
-        }
-        list.innerHTML = html;
-    }
-
-    // ── MODAL ──
-    window.openModal = async (mode, id, name, phone, date, time, guests, duration) => {
-        const modal = document.getElementById('booking-modal');
-        const isFanzone = currentResData && currentResData.venueType === 'fanzone';
-
-        // Show/hide correct fields
-        document.getElementById('m-match-row').style.display = isFanzone ? '' : 'none';
-        document.getElementById('m-datetime-row').style.display = isFanzone ? 'none' : '';
-        document.getElementById('m-duration-row').style.display = isFanzone ? 'none' : '';
-        document.getElementById('m-match-id').value = '';
-
-        if (isFanzone) {
-            // Load matches into dropdown
-            const matchSel = document.getElementById('m-match');
-            matchSel.innerHTML = '<option value="">Select a match…</option>';
-            const today = damascusDateStr();
-            const nowMins = damascusMinutes();
-            try {
-                const snap = await getDocs(collection(db, "restaurants", currentResDocId, "matches"));
-                const matches = [];
-                snap.forEach(d => matches.push({ id: d.id, ...d.data() }));
-                matches.sort((a, b) => a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date));
-                matches.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m.id;
-                    const label = m.team2 ? `${m.emoji} ${m.team1} vs ${m.team2}` : `${m.emoji} ${m.team1}`;
-                    opt.innerText = `${label} — ${m.date} ${m.time}`;
-                    opt.dataset.date = m.date;
-                    opt.dataset.time = m.time;
-                    opt.dataset.name = label;
-                    matchSel.appendChild(opt);
-                });
-            } catch(e) { console.error(e); }
-        } else {
-            const timeSelect = document.getElementById('m-time');
-            timeSelect.innerHTML = "";
-            for (let i = openTime; i <= closeTime; i++) {
-                const o1 = document.createElement('option'); o1.value = i + ":00"; o1.innerText = i + ":00"; timeSelect.appendChild(o1);
-                const o2 = document.createElement('option'); o2.value = i + ":30"; o2.innerText = i + ":30"; timeSelect.appendChild(o2);
-            }
-            const today = damascusDateStr();
-            document.getElementById('m-date').min = today;
-        }
-
-        if (mode === 'edit') {
-            document.getElementById('modal-title').innerText = "Edit Booking";
-            document.getElementById('edit-id').value = id;
-            document.getElementById('m-name').value = name;
-            document.getElementById('m-phone').value = phone;
-            document.getElementById('m-date').value = date;
-            document.getElementById('m-time').value = time;
-            document.getElementById('m-guests').value = guests;
-            document.getElementById('m-duration').value = duration || 3;
-        } else {
-            document.getElementById('modal-title').innerText = "New Reservation";
-            document.getElementById('edit-id').value = "";
-            document.getElementById('m-name').value = "";
-            document.getElementById('m-phone').value = "";
-            document.getElementById('m-date').value = damascusDateStr();
-            document.getElementById('m-guests').value = 2;
-            document.getElementById('m-duration').value = 3;
-        }
-        modal.style.display = 'flex';
-    };
-
-    window.onMatchSelected = () => {
-        const sel = document.getElementById('m-match');
-        const opt = sel.options[sel.selectedIndex];
-        if (opt && opt.dataset.date) {
-            document.getElementById('m-match-id').value = sel.value;
-        }
-    };
-
-    window.closeModal = () => document.getElementById('booking-modal').style.display = 'none';
-
-    window.saveBooking = async () => {
-        const id = document.getElementById('edit-id').value;
-        const name = document.getElementById('m-name').value || "Walk-in";
-        const phone = document.getElementById('m-phone').value || "N/A";
-        const isFanzone = currentResData && currentResData.venueType === 'fanzone';
-
-        let date, time, matchId, matchName, duration;
-
-        if (isFanzone) {
-            const sel = document.getElementById('m-match');
-            const opt = sel.options[sel.selectedIndex];
-            if (!sel.value) { alert("Please select a match."); return; }
-            date = opt.dataset.date;
-            time = opt.dataset.time;
-            matchId = sel.value;
-            matchName = opt.dataset.name;
-            duration = 3;
-        } else {
-            date = document.getElementById('m-date').value;
-            time = document.getElementById('m-time').value;
-            duration = parseInt(document.getElementById('m-duration').value) || 3;
-        }
-        const guests = parseInt(document.getElementById('m-guests').value);
-
-        if (!date || !time) return alert("Date/Time required");
-
-        const btn = document.querySelector('#booking-modal .btn-save');
-        const original = btn.innerText;
-        btn.innerText = "Saving…";
-
-        try {
-            if (id) {
-                await updateDoc(doc(db, "reservations", id), { name, phone, date, time, persons: guests, duration });
-            } else {
-                const bookingData = {
-                    restaurant: currentRestaurant, name, phone, date, time,
-                    persons: guests, duration, status: "Accepted",
-                    source: "Manager", createdAt: new Date()
-                };
-                if (matchId) { bookingData.matchId = matchId; bookingData.matchName = matchName; bookingData.venueType = 'fanzone'; }
-                await addDoc(collection(db, "reservations"), bookingData);
-            }
-            closeModal();
-        } catch (e) { alert(e.message); }
-        finally { btn.innerText = original; }
-    };
-
-    window.updateBookingStatus = async (id, newStatus, sendWhatsapp = false, phone = "", name = "") => {
-        if (newStatus === 'No-Show' && !confirm("Mark as No-Show? This will penalize the customer and remove them from live capacity.")) return;
-        if (newStatus === 'Finished' && !confirm("Mark as Finished? This will instantly free up the table.")) return;
-
-        try {
-            await updateDoc(doc(db, "reservations", id), { status: newStatus });
-            if (sendWhatsapp && phone) {
-                let clean = phone.replace(/\D/g, '');
-                if (clean.startsWith('0')) clean = "963" + clean.substring(1);
-                const msg = newStatus === "Accepted"
-                    ? `Hello ${name}, your reservation at ${currentRestaurant} is CONFIRMED! ✅\nمرحبًا ${name}، تم تأكيد حجزك في ${currentRestaurant}! ✅`
-                    : `Hello ${name}, unfortunately we cannot accept your reservation at ${currentRestaurant}. ❌\nمرحبًا ${name}، للأسف لا يمكننا قبول حجزك في ${currentRestaurant}. ❌`;
-                window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
-            }
-        } catch (e) { alert("Error: " + e.message); }
-    };
-
-    window.askForReview = (phone, name) => {
-        let clean = phone.replace(/\D/g, '');
-        if (clean.startsWith('0')) clean = "963" + clean.substring(1);
-        const msg = `Hi ${name}, thank you for dining at ${currentRestaurant}! We'd love your feedback. Visit My Bookings on our site to leave a review: https://taweltysy.com\n\nمرحبًا ${name}، شكرًا لزيارتك ${currentRestaurantNameAr || currentRestaurant}! نود سماع رأيك. قم بزيارة "حجوزاتي" في موقعنا لإضافة تقييم: https://taweltysy.com`;
-        window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
-    };
-
-    window.sendReminder = (phone, name, date, time, persons) => {
-        let clean = phone.replace(/\D/g, '');
-        if (clean.startsWith('0')) clean = "963" + clean.substring(1);
-        const arName = currentRestaurantNameAr || currentRestaurant;
-        const msg = `Hi ${name}, this is a reminder that you have a reservation at ${currentRestaurant} on ${date} at ${time} for ${persons} guest(s). We look forward to seeing you! 😊\n\nمرحبًا ${name}، نذكرك بحجزك في ${arName} بتاريخ ${date} الساعة ${time} لـ ${persons} ضيوف. نتطلع لرؤيتك! 😊`;
-        window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
-    };
-
-    window.archiveBooking = async (id) => {
-        if (confirm("Archive/cancel this booking?")) {
-            await updateDoc(doc(db, "reservations", id), { archived: true });
-        }
-    };
-
-    // ==========================================
-    // BLOCKED DATES & SLOTS FEATURE
-    // ==========================================
-    let blockType = 'full';
-    let selectedBlockSlots = new Set();
-    let currentResDocId = null;
-    let currentResData = null;
-
-    async function loadResDoc() {
-        if (!currentRestaurant) return;
-        const q = query(collection(db, "restaurants"), where("name", "==", currentRestaurant));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-            currentResDocId = snap.docs[0].id;
-            currentResData = snap.docs[0].data();
-        }
-    }
-
-    window.setBlockType = (type) => {
-        blockType = type;
-        const btnFull  = document.getElementById('block-type-full');
-        const btnSlots = document.getElementById('block-type-slots');
-        const slotPicker = document.getElementById('slot-picker');
-
-        if (type === 'full') {
-            btnFull.classList.add('active');   btnFull.style.borderColor = 'var(--charcoal)';
-            btnSlots.classList.remove('active'); btnSlots.style.borderColor = 'var(--border)';
-            slotPicker.classList.add('hidden');
-        } else {
-            btnSlots.classList.add('active');  btnSlots.style.borderColor = 'var(--charcoal)';
-            btnFull.classList.remove('active'); btnFull.style.borderColor = 'var(--border)';
-            slotPicker.classList.remove('hidden');
-            renderBlockSlotGrid();
-        }
-    };
-
-    window.onBlockDateChange = () => {
-        selectedBlockSlots.clear();
-        if (blockType === 'slots') renderBlockSlotGrid();
-    };
-
-    function renderBlockSlotGrid() {
-        const grid = document.getElementById('block-slot-grid');
-        const dateVal = document.getElementById('block-date').value;
-        if (!dateVal) {
-            grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--text-hint); font-size:0.82rem; padding:10px;">Select a date first</div>`;
-            return;
-        }
-        const blockedSlots = (currentResData && currentResData.blockedSlots && currentResData.blockedSlots[dateVal]) || [];
-        let html = '';
-        for (let h = openTime; h < closeTime; h++) {
-            for (let m of ['00', '30']) {
-                const slot = `${h}:${m}`;
-                const isAlready = blockedSlots.includes(slot);
-                const isSelected = selectedBlockSlots.has(slot);
-                let cls = 'block-slot-btn';
-                if (isAlready) cls += ' already-blocked';
-                else if (isSelected) cls += ' selected';
-                const onclick = isAlready ? '' : `onclick="toggleBlockSlot('${slot}')"`;
-                html += `<button class="${cls}" ${onclick}>${slot}</button>`;
-            }
-        }
-        grid.innerHTML = html;
-    }
-
-    window.toggleBlockSlot = (slot) => {
-        if (selectedBlockSlots.has(slot)) selectedBlockSlots.delete(slot);
-        else selectedBlockSlots.add(slot);
-        renderBlockSlotGrid();
-    };
-
-    window.saveBlock = async () => {
-        const dateVal = document.getElementById('block-date').value;
-        if (!dateVal) return alert("Please select a date first.");
-        if (!currentResDocId) { await loadResDoc(); if (!currentResDocId) return alert("Restaurant not loaded yet."); }
-
-        const resRef = doc(db, "restaurants", currentResDocId);
-
-        if (blockType === 'full') {
-            let closedDates = currentResData.closedDates || [];
-            if (closedDates.includes(dateVal)) { showBlockMsg("This date is already fully blocked."); return; }
-            closedDates.push(dateVal);
-            let blockedSlots = { ...(currentResData.blockedSlots || {}) };
-            delete blockedSlots[dateVal];
-            await updateDoc(resRef, { closedDates, blockedSlots });
-            currentResData.closedDates = closedDates;
-            currentResData.blockedSlots = blockedSlots;
-            showBlockMsg(`✅ ${dateVal} fully blocked!`);
-        } else {
-            if (selectedBlockSlots.size === 0) return alert("Please select at least one time slot.");
-            let blockedSlots = { ...(currentResData.blockedSlots || {}) };
-            const existing = blockedSlots[dateVal] || [];
-            const merged = [...new Set([...existing, ...selectedBlockSlots])].sort();
-            blockedSlots[dateVal] = merged;
-            await updateDoc(resRef, { blockedSlots });
-            currentResData.blockedSlots = blockedSlots;
-            const count = selectedBlockSlots.size;
-            selectedBlockSlots.clear();
-            showBlockMsg(`✅ ${count} slot(s) blocked on ${dateVal}!`);
-        }
-
-        document.getElementById('block-date').value = '';
-        renderCurrentBlocks();
-        if (blockType === 'slots') renderBlockSlotGrid();
-    };
-
-    function showBlockMsg(text) {
-        const el = document.getElementById('block-save-msg');
-        el.innerText = text;
-        el.style.display = 'block';
-        setTimeout(() => el.style.display = 'none', 3000);
-    }
-
-    window.renderCurrentBlocks = () => {
-        const container = document.getElementById('current-blocks-list');
-        if (!currentResData) return;
-        const closedDates = currentResData.closedDates || [];
-        const blockedSlots = currentResData.blockedSlots || {};
-        const today = damascusDateStr();
-
-        const entries = [];
-        closedDates.filter(d => d >= today).sort().forEach(d => entries.push({ date: d, type: 'full' }));
-        Object.keys(blockedSlots).filter(d => d >= today).sort().forEach(d => {
-            if (blockedSlots[d] && blockedSlots[d].length > 0)
-                entries.push({ date: d, type: 'slots', slots: blockedSlots[d] });
-        });
-
-        if (entries.length === 0) {
-            container.innerHTML = `<div class="empty-state" style="padding:20px 0;"><div class="icon">✅</div>No upcoming blocked dates.</div>`;
-            return;
-        }
-
-        let html = '';
-        entries.forEach(e => {
-            const dStr = new Date(e.date).toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
-            const typeLabel = e.type === 'full'
-                ? `<span style="color:var(--red); font-weight:700;">🚫 Full Day Blocked</span>`
-                : `<span style="color:var(--orange); font-weight:700;">🕐 ${e.slots.length} slots: ${e.slots.join(', ')}</span>`;
-            html += `
-            <div class="block-item">
-                <div style="flex:1; min-width:0;">
-                    <div class="block-item-date">${dStr}</div>
-                    <div class="block-item-type">${typeLabel}</div>
-                </div>
-                <button class="btn-unblock" onclick="removeBlock('${e.date}','${e.type}')">Remove</button>
-            </div>`;
-        });
-        container.innerHTML = html;
-    };
-
-    window.removeBlock = async (date, type) => {
-        if (!confirm(`Remove block for ${date}?`)) return;
-        if (!currentResDocId) return;
-        const resRef = doc(db, "restaurants", currentResDocId);
-        if (type === 'full') {
-            let closedDates = (currentResData.closedDates || []).filter(d => d !== date);
-            await updateDoc(resRef, { closedDates });
-            currentResData.closedDates = closedDates;
-        } else {
-            let blockedSlots = { ...(currentResData.blockedSlots || {}) };
-            delete blockedSlots[date];
-            await updateDoc(resRef, { blockedSlots });
-            currentResData.blockedSlots = blockedSlots;
-        }
-        renderCurrentBlocks();
-    };
-
-    // Override setView to handle all tabs including profile
-    window.filterBookings = (query) => {
-        const q = query.toLowerCase().trim();
-        const cards = document.querySelectorAll('.booking-card');
-        cards.forEach(card => {
-            const text = card.innerText.toLowerCase();
-            card.style.display = q === '' || text.includes(q) ? '' : 'none';
-        });
-        // Hide date headers if all cards under them are hidden
-        document.querySelectorAll('.date-header').forEach(header => {
-            let next = header.nextElementSibling;
-            let hasVisible = false;
-            while (next && !next.classList.contains('date-header')) {
-                if (next.style.display !== 'none') hasVisible = true;
-                next = next.nextElementSibling;
-            }
-            header.style.display = hasVisible ? '' : 'none';
-        });
-    };
-
-    window.setView = (view) => {
-        window.currentView = view;
-        // Clear search on tab switch
-        const searchEl = document.getElementById('booking-search');
-        if (searchEl) { searchEl.value = ''; filterBookings(''); }
-        // Hide search bar on non-booking tabs
-        const searchBar = document.getElementById('search-bar');
-        if (searchBar) searchBar.style.display = ['active','past','history'].includes(view) ? '' : 'none';
-        document.getElementById('tab-active').classList.toggle('active', view === 'active');
-        document.getElementById('tab-past').classList.toggle('active', view === 'past');
-        document.getElementById('tab-history').classList.toggle('active', view === 'history');
-        document.getElementById('tab-blocked').classList.toggle('active', view === 'blocked');
-        document.getElementById('tab-waitlist').classList.toggle('active', view === 'waitlist');
-        document.getElementById('tab-profile').classList.toggle('active', view === 'profile');
-
-        document.getElementById('bookings-list').classList.toggle('hidden', ['blocked','waitlist','profile'].includes(view));
-        document.getElementById('blocked-panel').classList.toggle('hidden', view !== 'blocked');
-        document.getElementById('waitlist-panel').classList.toggle('hidden', view !== 'waitlist');
-        document.getElementById('profile-panel').classList.toggle('hidden', view !== 'profile');
-
-        if (view === 'blocked') {
-            const today = damascusDateStr();
-            document.getElementById('block-date').setAttribute('min', today);
-            loadResDoc().then(() => renderCurrentBlocks());
-        } else if (view === 'waitlist') {
-            loadWaitlist();
-        } else if (view === 'profile') {
-            loadProfileEditor();
-        } else {
-            if (latestSnapshot) renderListFromSnapshot(latestSnapshot);
-        }
-    };
-
-    // ── PROFILE EDITOR ──
-    let profileGallery = [];
-    let profileMenuImages = [];
-
-    async function loadProfileEditor() {
-        if (!currentResDocId) await loadResDoc();
-        if (!currentResData) return;
-
-        document.getElementById('prof-description').value = currentResData.description || '';
-        document.getElementById('prof-menu-pdf').value = currentResData.menuPdfUrl || '';
-
-        profileGallery = [...(currentResData.gallery || [])];
-        profileMenuImages = [...(currentResData.menuImages || [])];
-
-        renderGalleryPreview();
-        renderMenuPreview();
-
-        // Show match section only for fan zones
-        const isFanzone = currentResData.venueType === 'fanzone';
-        document.getElementById('staff-matches-section').style.display = isFanzone ? 'block' : 'none';
-        if (isFanzone) loadStaffMatchesList();
-    }
-
-    async function loadStaffMatchesList() {
-        const list = document.getElementById('staff-matches-list');
-        list.innerHTML = '<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:10px 0;">Loading…</div>';
-        try {
-            const snap = await getDocs(collection(db, "restaurants", currentResDocId, "matches"));
-            if (snap.empty) {
-                list.innerHTML = '<div style="color:var(--text-hint); font-size:0.82rem; text-align:center; padding:10px 0;">No matches yet. Add one below.</div>';
-                return;
-            }
-            const matches = [];
-            snap.forEach(d => matches.push({ id: d.id, ...d.data() }));
-            matches.sort((a, b) => a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date));
-            const today = damascusDateStr();
-            let html = '';
-            matches.forEach(m => {
-                const isPast = m.date < today;
-                html += `
-                <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:${isPast ? 'var(--input-bg)' : 'white'}; border:1px solid var(--border); border-radius:var(--radius-md); margin-bottom:8px; opacity:${isPast ? '0.5' : '1'};">
-                    <div>
-                        <div style="font-weight:700; font-size:0.88rem;">${m.emoji} ${m.team1}${m.team2 ? ` vs ${m.team2}` : ''}</div>
-                        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">📅 ${m.date} · ⏰ ${m.time} · 🎟 ${m.capacity} spots${isPast ? ' · Past' : ''}</div>
-                    </div>
-                    <button onclick="staffDeleteMatch('${m.id}')" style="background:var(--red-pale,rgba(192,57,43,0.08)); color:var(--red); border:none; border-radius:var(--radius-sm); padding:6px 12px; font-size:0.72rem; font-weight:700; cursor:pointer; font-family:'Inter',sans-serif; flex-shrink:0;">Remove</button>
-                </div>`;
-            });
-            list.innerHTML = html;
-        } catch(e) {
-            list.innerHTML = '<div style="color:var(--red); font-size:0.82rem; text-align:center;">Error loading matches.</div>';
-        }
-    }
-
-    window.updateMatchForm = () => {
-        const type = document.getElementById('staff-match-type').value;
-        const label1 = document.getElementById('label-team1');
-        const label2 = document.getElementById('label-team2');
-        const team1 = document.getElementById('staff-match-team1');
-        const team2 = document.getElementById('staff-match-team2');
-        const team2field = document.getElementById('team2-field');
-        const emojiSel = document.getElementById('staff-match-emoji');
-
-        if (type === 'sport') {
-            label1.innerText = 'Team 1'; team1.placeholder = 'e.g. France';
-            label2.innerText = 'Team 2'; team2.placeholder = 'e.g. Morocco';
-            team2field.style.display = '';
-            emojiSel.value = '⚽';
-        } else if (type === 'cinema') {
-            label1.innerText = 'Movie Name'; team1.placeholder = 'e.g. Gladiator II';
-            label2.innerText = 'Subtitle (optional)'; team2.placeholder = 'e.g. Outdoor Screening';
-            team2field.style.display = '';
-            emojiSel.value = '🎬';
-        } else if (type === 'concert') {
-            label1.innerText = 'Artist / Band'; team1.placeholder = 'e.g. Fairuz Night';
-            label2.innerText = 'Event Title (optional)'; team2.placeholder = 'e.g. Live Concert';
-            team2field.style.display = '';
-            emojiSel.value = '🎵';
-        } else {
-            label1.innerText = 'Event Name'; team1.placeholder = 'e.g. Gaming Tournament';
-            label2.innerText = 'Subtitle (optional)'; team2.placeholder = 'e.g. PS5 Finals';
-            team2field.style.display = '';
-            emojiSel.value = '🏆';
-        }
-    };
-
-    window.staffAddMatch = async () => {
-        const team1 = document.getElementById('staff-match-team1').value.trim();
-        const team2 = document.getElementById('staff-match-team2').value.trim();
-        const date = document.getElementById('staff-match-date').value;
-        const time = document.getElementById('staff-match-time').value;
-        const emoji = document.getElementById('staff-match-emoji').value;
-        const capacity = parseInt(document.getElementById('staff-match-capacity').value);
-        const eventType = document.getElementById('staff-match-type').value;
-        const msgEl = document.getElementById('staff-match-msg');
-
-        if (!team1 || !date || !time || !capacity) { alert("Please fill all required fields."); return; }
-        if (!currentResDocId) { alert("Restaurant not loaded."); return; }
-
-        try {
-            await addDoc(collection(db, "restaurants", currentResDocId, "matches"), {
-                team1, team2, date, time, emoji, capacity, eventType,
-                createdAt: new Date()
-            });
-            document.getElementById('staff-match-team1').value = '';
-            document.getElementById('staff-match-team2').value = '';
-            document.getElementById('staff-match-date').value = '';
-            document.getElementById('staff-match-time').value = '';
-            document.getElementById('staff-match-capacity').value = '';
-            const eventLabel = team2 ? `${team1} vs ${team2}` : team1;
-            msgEl.innerText = `✅ Added: ${emoji} ${eventLabel}`;
-            msgEl.style.display = 'block';
-            setTimeout(() => msgEl.style.display = 'none', 3000);
-            loadStaffMatchesList();
-        } catch(e) { alert("Error: " + e.message); }
-    };
-
-    window.staffDeleteMatch = async (matchId) => {
-        if (!confirm("Remove this match?")) return;
-        try {
-            await deleteDoc(doc(db, "restaurants", currentResDocId, "matches", matchId));
-            loadStaffMatchesList();
-        } catch(e) { alert("Error: " + e.message); }
-    };
-
-    function renderGalleryPreview() {
-        const container = document.getElementById('gallery-preview');
-        if (profileGallery.length === 0) {
-            container.innerHTML = `<div style="grid-column:1/-1; color:var(--text-hint); font-size:0.78rem; text-align:center; padding:10px 0;">No gallery photos yet.</div>`;
-            return;
-        }
-        container.innerHTML = profileGallery.map((img, i) => `
-            <div style="position:relative; aspect-ratio:4/3;">
-                <div style="width:100%; height:100%; background-image:url('${img}'); background-size:cover; background-position:center; border-radius:var(--radius-sm); border:1px solid var(--border);"></div>
-                <button onclick="removeGalleryImg(${i})" style="position:absolute; top:4px; right:4px; background:rgba(192,57,43,0.9); color:white; border:none; border-radius:50%; width:22px; height:22px; font-size:0.7rem; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
-            </div>
-        `).join('');
-    }
-
-    function renderMenuPreview() {
-        const container = document.getElementById('menu-preview');
-        if (profileMenuImages.length === 0) {
-            container.innerHTML = `<div style="color:var(--text-hint); font-size:0.78rem; text-align:center; padding:8px 0;">No menu images yet.</div>`;
-            return;
-        }
-        container.innerHTML = profileMenuImages.map((img, i) => `
-            <div style="position:relative;">
-                <img src="${img}" style="width:100%; border-radius:var(--radius-sm); border:1px solid var(--border);" loading="lazy">
-                <button onclick="removeMenuImg(${i})" style="position:absolute; top:8px; right:8px; background:rgba(192,57,43,0.9); color:white; border:none; border-radius:20px; padding:4px 10px; font-size:0.72rem; font-weight:700; cursor:pointer; font-family:'Inter',sans-serif;">Remove</button>
-            </div>
-        `).join('');
-    }
-
-    window.addGalleryUrl = () => {
-        const url = document.getElementById('prof-gallery-url').value.trim();
-        if (!url) return;
-        profileGallery.push(url);
-        document.getElementById('prof-gallery-url').value = '';
-        renderGalleryPreview();
-    };
-
-    window.removeGalleryImg = (index) => {
-        profileGallery.splice(index, 1);
-        renderGalleryPreview();
-    };
-
-    // ── IMAGE COMPRESSION + CROP HELPER ──
-    function compressImage(file, maxWidth, quality, aspectRatio = null) {
-        return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = (e) => {
-                const img = new Image();
-                img.src = e.target.result;
-                img.onload = () => {
-                    const canvas = document.createElement('canvas');
-                    let srcX = 0, srcY = 0, srcW = img.width, srcH = img.height;
-                    if (aspectRatio) {
-                        const currentRatio = img.width / img.height;
-                        if (currentRatio > aspectRatio) {
-                            srcW = img.height * aspectRatio;
-                            srcX = (img.width - srcW) / 2;
-                        } else {
-                            srcH = img.width / aspectRatio;
-                            srcY = (img.height - srcH) / 2;
-                        }
-                    }
-                    const scale = srcW > maxWidth ? maxWidth / srcW : 1;
-                    canvas.width = srcW * scale;
-                    canvas.height = srcH * scale;
-                    canvas.getContext('2d').drawImage(img, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height);
-                    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
-                };
-            };
-        });
-    }
-
-    window.handleGalleryUpload = async (event) => {
-        const file = event.target.files[0];
-        if (!file) return;
-        const btn = document.querySelector('button[onclick="document.getElementById(\'prof-gallery-file\').click()"]');
-        if (btn) { btn.innerText = '⏳ Uploading…'; btn.disabled = true; }
-        try {
-            const compressed = await compressImage(file, 800, 0.8, 1/1);
-            const storageRef = ref(storage, `gallery/${currentResDocId}/${Date.now()}_${file.name.replace(/\s+/g,'_')}`);
-            await uploadBytes(storageRef, compressed);
-            const url = await getDownloadURL(storageRef);
-            profileGallery.push(url);
-            renderGalleryPreview();
-        } catch(e) { alert("Upload failed: " + e.message); }
-        finally { if (btn) { btn.innerText = '📁 Upload Photo'; btn.disabled = false; } }
-    };
-
-    window.addMenuUrl = () => {
-        const url = document.getElementById('prof-menu-url').value.trim();
-        if (!url) return;
-        profileMenuImages.push(url);
-        document.getElementById('prof-menu-url').value = '';
-        renderMenuPreview();
-    };
-
-    window.removeMenuImg = (index) => {
-        profileMenuImages.splice(index, 1);
-        renderMenuPreview();
-    };
-
-    window.handleMenuUpload = async (event) => {
-        const file = event.target.files[0];
-        if (!file) return;
-        const btn = document.querySelector('button[onclick="document.getElementById(\'prof-menu-file\').click()"]');
-        if (btn) { btn.innerText = '⏳ Uploading…'; btn.disabled = true; }
-        try {
-            const compressed = await compressImage(file, 1200, 0.85, 4/3);
-            const storageRef = ref(storage, `menu/${currentResDocId}/${Date.now()}_${file.name.replace(/\s+/g,'_')}`);
-            await uploadBytes(storageRef, compressed);
-            const url = await getDownloadURL(storageRef);
-            profileMenuImages.push(url);
-            renderMenuPreview();
-        } catch(e) { alert("Upload failed: " + e.message); }
-        finally { if (btn) { btn.innerText = '📁 Upload Image'; btn.disabled = false; } }
-    };
-
-    window.saveProfile = async () => {
-        if (!currentResDocId) return alert("Restaurant not loaded.");
-        const description = document.getElementById('prof-description').value.trim();
-        const menuPdfUrl = document.getElementById('prof-menu-pdf').value.trim();
-        const btn = document.querySelector('#profile-panel button[onclick="saveProfile()"]');
-        const msgEl = document.getElementById('profile-save-msg');
-        btn.innerText = 'Saving…'; btn.disabled = true;
-
-        try {
-            await updateDoc(doc(db, "restaurants", currentResDocId), {
-                description, gallery: profileGallery,
-                menuImages: profileMenuImages, menuPdfUrl
-            });
-            currentResData.description = description;
-            currentResData.gallery = profileGallery;
-            currentResData.menuImages = profileMenuImages;
-            currentResData.menuPdfUrl = menuPdfUrl;
-            msgEl.innerText = '✅ Profile saved! Customers can now see the updates.';
-            msgEl.style.display = 'block';
-            setTimeout(() => msgEl.style.display = 'none', 3500);
-        } catch (e) {
-            alert("Error saving profile: " + e.message);
-        } finally {
-            btn.innerText = 'Save Profile'; btn.disabled = false;
-        }
-    };
-
-    // ── WAITLIST ──
-    async function loadWaitlist() {
-        const container = document.getElementById('waitlist-container');
-        container.innerHTML = `<div class="empty-state"><div class="icon">⏳</div>Loading…</div>`;
-        try {
-            const q = query(
-                collection(db, "waitlist"),
-                where("restaurant", "==", currentRestaurant)
-            );
-            const snap = await getDocs(q);
-            if (snap.empty) {
-                container.innerHTML = `<div class="empty-state"><div class="icon">✅</div>No one on the waitlist.</div>`;
-                return;
-            }
-
-            // Group by date+time
-            const groups = {};
-            snap.forEach(d => {
-                const data = { id: d.id, ...d.data() };
-                const key = `${data.date}__${data.time}`;
-                if (!groups[key]) groups[key] = { date: data.date, time: data.time, entries: [] };
-                groups[key].entries.push(data);
-            });
-
-            // Sort groups by date then time
-            const sorted = Object.values(groups).sort((a, b) => {
-                if (a.date !== b.date) return a.date.localeCompare(b.date);
-                return a.time.localeCompare(b.time);
-            });
-
-            const today = damascusDateStr();
-            let html = '';
-            sorted.forEach(group => {
-                if (group.date < today) return; // skip past dates
-                const dStr = new Date(group.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-                html += `<div class="wl-group-header">📅 ${dStr} &nbsp;·&nbsp; 🕒 ${group.time} &nbsp;·&nbsp; ${group.entries.length} waiting</div>`;
-
-                group.entries.forEach(entry => {
-                    const addedDate = entry.createdAt?.toDate ? entry.createdAt.toDate().toLocaleDateString('en-GB') : '';
-                    const contactedClass = entry.contacted ? 'contacted' : '';
-                    const contactedLabel = entry.contacted ? ' ✅ Contacted' : '';
-                    let cleanPhone = entry.phone.replace(/\D/g, '');
-                    if (cleanPhone.startsWith('0')) cleanPhone = '963' + cleanPhone.substring(1);
-                    const waMsg = encodeURIComponent(`Hello ${entry.name}, a spot has opened up at ${currentRestaurant} on ${group.date} at ${group.time}. Would you like to book it?`);
-
-                    html += `
-                    <div class="wl-card ${contactedClass}" id="wl-card-${entry.id}">
-                        <div style="flex:1; min-width:0;">
-                            <div class="wl-name">${entry.name}${contactedLabel}</div>
-                            <div class="wl-meta">📞 ${entry.phone} &nbsp;·&nbsp; Added ${addedDate}</div>
-                        </div>
-                        <div class="wl-actions">
-                            <button class="btn-wl-contact" onclick="contactWaitlist('${entry.id}', '${cleanPhone}', '${waMsg}')">💬 WhatsApp</button>
-                            <button class="btn-wl-contact" style="background:var(--gold); color:var(--charcoal);" onclick="bookFromWaitlist('${entry.id}', '${entry.name.replace(/'/g,"\\'")}', '${cleanPhone}', '${group.date}', '${group.time}', ${entry.persons || 2}, ${entry.duration || 2})">✓ Book</button>
-                            <button class="btn-wl-remove" onclick="removeWaitlist('${entry.id}')">✕</button>
-                        </div>
-                    </div>`;
-                });
-            });
-
-            container.innerHTML = html || `<div class="empty-state"><div class="icon">✅</div>No upcoming waitlist entries.</div>`;
-        } catch (e) {
-            console.error(e);
-            container.innerHTML = `<div class="empty-state" style="color:var(--red);">Error loading waitlist.</div>`;
-        }
-    }
-
-    window.contactWaitlist = async (id, phone, waMsg) => {
-        const clean = phone;
-        const msg = encodeURIComponent(decodeURIComponent(waMsg));
-        // Build bilingual message
-        const entry = document.getElementById(`wl-card-${id}`);
-        const name = entry ? entry.querySelector('.wl-name').innerText : '';
-        const bilingualMsg = encodeURIComponent(
-            `A spot has opened up at ${currentRestaurant}. Would you like to book it? 🎉\nتم توفر مقعد في ${currentRestaurant}. هل تريد حجزه؟ 🎉`
-        );
-        window.open(`https://wa.me/${phone}?text=${bilingualMsg}`, '_blank');
-        // Mark as contacted
-        try {
-            await updateDoc(doc(db, "waitlist", id), { contacted: true });
-            const card = document.getElementById(`wl-card-${id}`);
-            if (card) card.classList.add('contacted');
-        } catch (e) { console.error(e); }
-    };
-
-    window.removeWaitlist = async (id) => {
-        if (!confirm("Remove this person from the waitlist?")) return;
-        try {
-            await deleteDoc(doc(db, "waitlist", id));
-            const card = document.getElementById(`wl-card-${id}`);
-            if (card) card.remove();
-        } catch (e) { alert("Error: " + e.message); }
-    };
-
-    window.bookFromWaitlist = async (waitlistId, name, phone, date, time, persons, duration) => {
-        persons = persons || 2;
-        duration = duration || 2;
-        if (!confirm(`Book a table for ${name} on ${date} at ${time} for ${persons} guest(s)?\n\nThis will create a confirmed reservation and remove them from the waitlist.`)) return;
-        try {
-            await addDoc(collection(db, "reservations"), {
-                restaurant: currentRestaurant,
-                name, phone, date, time,
-                persons, duration,
-                status: "Accepted",
-                source: "Waitlist",
-                createdAt: new Date()
-            });
-            await deleteDoc(doc(db, "waitlist", waitlistId));
-            const card = document.getElementById(`wl-card-${waitlistId}`);
-            if (card) card.remove();
-            let clean = phone.replace(/\D/g, '');
-            if (clean.startsWith('0')) clean = "963" + clean.substring(1);
-            const msg = `Hello ${name}, your reservation at ${currentRestaurant} on ${date} at ${time} for ${persons} guest(s) is CONFIRMED! ✅\nمرحبًا ${name}، تم تأكيد حجزك في ${currentRestaurantNameAr || currentRestaurant} بتاريخ ${date} الساعة ${time} لـ ${persons} ضيوف! ✅`;
-            window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
-        } catch (e) { alert("Error: " + e.message); }
-    };
-</script>
 </body>
 </html>

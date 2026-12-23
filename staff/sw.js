@@ -1,54 +1,38 @@
-// staff/sw.js
-const CACHE_NAME = 'tawelty-staff-v2'; // Updated version
-const ASSETS = [
-  './',                
-  './index.html',      
-  './manifest.json',   
-  '../logo.jpeg',      
-  'https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css',
-  'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap'
-];
+// Tawelty staff portal offline helper (scope: /staff/).
+// Change VERSION whenever you upload new staff files.
+const VERSION = 'v6.0.0';
+const CACHE = 'tawelty-staff-' + VERSION;
+const PRECACHE = ['./', './index.html', './index_ar.html', './manifest.json', './css/staff-en.css', './css/staff-ar.css',
+    './js/staff.js', './js/i18n.js', './js/sw-register.js'];
 
-// 1. INSTALL
-self.addEventListener('install', (evt) => {
-  self.skipWaiting(); // Force the new version to take over immediately
-  evt.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS);
-    })
-  );
+self.addEventListener('install', (event) => {
+    self.skipWaiting();
+    event.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).catch(() => {}));
 });
 
-// 2. ACTIVATE (Clean old caches)
-self.addEventListener('activate', (evt) => {
-  evt.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
-      );
-    })
-  );
+self.addEventListener('activate', (event) => {
+    event.waitUntil(
+        caches.keys()
+            // Only the staff portal's own old caches; other apps on this domain keep theirs.
+            .then(keys => Promise.all(keys.filter(k => k.startsWith('tawelty-staff-') && k !== CACHE).map(k => caches.delete(k))))
+            .then(() => self.clients.claim())
+    );
 });
 
-// 3. FETCH (NETWORK FIRST, FALLBACK TO CACHE)
-self.addEventListener('fetch', (evt) => {
-  // Ignore Firebase database calls
-  if (evt.request.url.includes('firestore') || evt.request.url.includes('googleapis')) {
-    return;
-  }
-  
-  evt.respondWith(
-    fetch(evt.request)
-      .then((networkResponse) => {
-        // If internet works, save the newest version to cache and show it
-        return caches.open(CACHE_NAME).then((cache) => {
-          cache.put(evt.request.url, networkResponse.clone());
-          return networkResponse;
-        });
-      })
-      .catch(() => {
-        // If internet is down, load from the offline cache
-        return caches.match(evt.request);
-      })
-  );
+self.addEventListener('fetch', (event) => {
+    const req = event.request;
+    if (req.method !== 'GET') return;
+    const url = new URL(req.url);
+    // Only the staff portal's files and the shared Tawelty code it loads.
+    const own = url.origin === self.location.origin &&
+        (url.pathname.startsWith('/staff/') || url.pathname.startsWith('/js/') || url.pathname.startsWith('/img/'));
+    if (!own) return;
+    event.respondWith(
+        fetch(req, { cache: 'no-cache' })
+            .then((res) => {
+                if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+                return res;
+            })
+            .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
+    );
 });
