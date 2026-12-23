@@ -1,6 +1,6 @@
 // Tawelty staff portal offline helper (scope: /staff/).
 // Change VERSION whenever you upload new staff files.
-const VERSION = 'v6.0.0';
+const VERSION = 'v6.0.1';
 const CACHE = 'tawelty-staff-' + VERSION;
 const PRECACHE = ['./', './index.html', './index_ar.html', './manifest.json', './css/staff-en.css', './css/staff-ar.css',
     './js/staff.js', './js/i18n.js', './js/sw-register.js'];

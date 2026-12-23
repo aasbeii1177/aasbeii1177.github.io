@@ -812,10 +812,10 @@ async function renderMyBookings() {
                 <button type="button" class="btn-link-small" data-action="forgetBooking" data-id="${id}">${esc(t('removeFromDevice'))}</button>
             </div>`;
         } catch (e) {
-            // A code that doesn't open (mistyped or removed) is dropped from the list.
+            // No connection (or a Firestore hiccup): keep the code. It is the guest's
+            // only way back to this booking. Only a missing booking is dropped (above).
             console.warn(e);
-            forgetBookingId(id);
-            return '';
+            return `<div class="my-booking-card"><p>${esc(t('networkError'))}</p></div>`;
         }
     }));
     const html = cards.join('');

@@ -391,7 +391,8 @@ async function openModal(mode, id) {
     } else {
         const timeSelect = $('m-time');
         timeSelect.innerHTML = '';
-        for (let i = st.openTime; i <= st.closeTime; i++) {
+        // Stop before closing time. "24:00" is not a valid time, and the rules refuse it.
+        for (let i = st.openTime; i < Math.min(st.closeTime, 24); i++) {
             for (const mm of ['00', '30']) {
                 const o = document.createElement('option');
                 o.value = o.textContent = `${i}:${mm}`;

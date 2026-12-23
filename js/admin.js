@@ -712,7 +712,7 @@ async function prepareAll() {
         const restaurants = [...new Set(bookings.map(b => b.data.restaurant).filter(Boolean))];
         let removed = 0;
         for (const r of restaurants) removed += await clearOrphanSlots(r, bookings.filter(b => b.data.restaurant === r), 30);
-        msg.textContent = `✅ Done: ${changed} update(s) written, ${removed} empty hold(s) removed. You can now publish the new Firestore rules.`;
+        msg.textContent = `✅ Done: ${changed} update(s) written, ${removed} empty hold(s) removed.`;
     } catch (e) {
         console.error(e);
         msg.textContent = '❌ ' + e.message;

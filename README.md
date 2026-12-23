@@ -60,11 +60,11 @@ New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 ## Putting it live (in this order)
 
 1. Upload every file in this folder to the `aasbeii1177.github.io` repo (replace the old files). Delete `design_v2.html` from the repo.
-2. Open `taweltysy.com/admin.html`, sign in, and press **Prepare availability and reviews**. This copies existing bookings into the new availability list and publishes past reviews. Wait for the done message.
-3. In the Firebase console (project `tawelty-realtime`): Firestore Database → Rules → paste `_firebase/firestore.rules` → Publish. If you use Storage: Storage → Rules → paste `_firebase/storage.rules` → Publish.
+2. Straight after that, in the Firebase console (project `tawelty-realtime`): Firestore Database → Rules → copy your current rules somewhere safe, then paste `_firebase/firestore.rules` → Publish. If you use Storage: Storage → Rules → paste `_firebase/storage.rules` → Publish.
+3. Open `taweltysy.com/admin.html`, sign in, and press **Prepare availability and reviews**. This copies existing bookings into the new availability list and publishes past reviews. Wait for the done message. Do steps 1 to 3 at a quiet hour: until step 3 finishes, the site can't see older bookings and could offer a taken table.
 4. Open the staff portal once on each restaurant's device so it refreshes.
 5. Test: make a booking on the site, accept it in the staff portal, open the link in the WhatsApp message.
 
-If anything breaks after step 3, paste your old rules back in the console and press Publish; the site keeps working with the old rules until you decide.
+If anything breaks, put back BOTH the old files and your old rules. The new site needs the new rules (unless your old rules already allowed the `slots` and `reviews` collections).
 
 When you change files later, raise `VERSION` at the top of `sw.js` and `staff/sw.js` so phones pick up the new version.
