@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-version="8.3.1">
 <head>
     <meta charset="UTF-8">
     <title>Tawelty Admin</title>
@@ -123,9 +123,8 @@
                                     <div class="field"><label for="res-map">Google Maps link</label><input type="url" id="res-map" class="input" placeholder="https://maps.app.goo.gl/…" dir="ltr"></div>
                                 </div>
                                 <div id="ed-links">
-                                    <p class="sec-title">Links to share</p>
-                                    <div class="row"><div><b>Straight to booking</b><span id="link-book" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="copyLink" data-from="link-book">Copy</button></div>
-                                    <div class="row"><div><b>Restaurant page</b><span id="link-page" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="copyLink" data-from="link-page">Copy</button></div>
+                                    <p class="sec-title">Links and QR codes</p>
+                                    <div id="venue-share"></div>
                                 </div>
                             </div>
 
@@ -183,6 +182,7 @@
                 </div>
                 <p id="growth-status" class="growth-note" role="status"></p>
                 <div id="growth-body"></div>
+                <div class="box"><h2>Make a link or QR code</h2><p>The name that Growth counts is added for you.</p><div id="growth-share"></div></div>
                 <div class="box"><h2>Clear old visit records</h2><p>Optional, every few months. Deletes the raw visit records older than 90 days. Each day’s totals are kept, so the numbers above don’t change. Bookings are never touched.</p>
                     <div class="acts"><button type="button" class="btn btn-quiet" id="growth-cleanup" data-action="growthCleanup">Delete visit records older than 90 days</button></div></div>
             </section>

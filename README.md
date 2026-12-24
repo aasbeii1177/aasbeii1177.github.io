@@ -30,6 +30,18 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
+## Fixed in v8.3.1
+
+- Right after an upload, the browser could show the old `admin.html` with the new code, and opening a venue failed ("Cannot read properties of null"). The admin page now fetches its new version by itself.
+- When changing `admin.html` or `js/admin.js`, change the version number in both.
+
+## New in v8.3: links and QR codes with the name built in
+
+- Admin → Venues → a restaurant → Contact and links, or the bottom of Growth: choose where the link will be used and get the link and its QR code (PNG) with `src=` already added. Files: `js/share-links.js`, `js/qrcode.js` (MIT, unchanged copy).
+- QR links use the restaurant's fixed code, so printed codes keep working after a rename. They stop working if the venue is deleted.
+- Fixed: a link that opened a restaurant page (`?venue=…&src=…`) was counted as "direct", because the address was cleared before the name was read.
+- `firestore.rules` is the same as v8.2.
+
 ## Fixed in v8.2.1
 
 - Search words that look like a phone number are no longer saved with visit records, as the privacy page promises.

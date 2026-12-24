@@ -1,12 +1,12 @@
 // Tawelty public site offline helper.
 // Change VERSION whenever you upload new files, so phones fetch the new ones.
-const VERSION = 'v8.2.1';
+const VERSION = 'v8.3.1';
 const CACHE = 'tawelty-site-' + VERSION;
 
 // Tawelty's own files. Requests for anything else (the staff portal, /calendar/,
 // other apps on taweltysy.com, Firebase) are left alone.
 const OWN = [
-    '/', '/index.html', '/index_ar.html', '/privacy.html', '/privacy_ar.html',
+    '/', '/index.html', '/index_ar.html', '/privacy.html', '/privacy_ar.html', '/admin.html',
     '/manifest.json', '/manifest_ar.json', '/logo.jpeg',
 ];
 const OWN_DIRS = ['/css/', '/js/', '/img/'];

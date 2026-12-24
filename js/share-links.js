@@ -43,6 +43,7 @@ function drawQr(canvas, text, size) {
  *   venues: a list to choose from (plus the Tawelty home page).
  */
 export function mountShareLinks(box, { venue = null, venues = null, notify }) {
+    if (!box) return;   // an older admin.html without this section
     const id = box.id;
     const field = (name, label, inner) => `<div class="field"><label for="${id}-${name}">${label}</label>${inner}</div>`;
     box.innerHTML = `

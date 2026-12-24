@@ -62,7 +62,25 @@ function showLogin(msg = '') {
 }
 const logout = () => { if (leaveEditor()) signOut(auth).then(() => window.location.reload()); };
 
+// admin.html and this file must come from the same upload. Right after an upload the
+// browser can still hold the old page for a few minutes: fetch the new one, once.
+// Change both numbers together (here and data-version in admin.html).
+const VERSION = '8.3.1';
+async function pageIsCurrent() {
+    if (document.documentElement.dataset.version === VERSION) return true;
+    let tried = true;
+    try { tried = sessionStorage.getItem('admin_refreshed') === VERSION; sessionStorage.setItem('admin_refreshed', VERSION); } catch { /* storage blocked: don't loop */ }
+    if (!tried) {
+        try { await fetch(location.pathname, { cache: 'reload' }); } catch { /* offline */ }
+        location.reload();
+        return false;
+    }
+    setTimeout(() => notify('This page is from an older version. Check that the new admin.html was uploaded, then refresh.'), 1500);
+    return true;
+}
+
 onAuthStateChanged(auth, async (user) => {
+    if (!(await pageIsCurrent())) return;
     if (!user) return showLogin();
     if (user.email !== ADMIN_EMAIL) { await signOut(auth); return showLogin('This page is for the Tawelty admin only.'); }
     $('login-section').hidden = true;
