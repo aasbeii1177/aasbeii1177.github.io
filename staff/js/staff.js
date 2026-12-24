@@ -13,6 +13,14 @@ import { venueSettings, indexToTime, timeToIndex, realSlot, nightOf, currentNigh
 import { STAFF_STRINGS } from './i18n.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+
+// The language picked on this device is remembered. The installed app always starts
+// on the English page, so an Arabic choice moves on to the Arabic one.
+const LANG_KEY = 'tawelty_staff_lang';
+try { if (LANG === 'en' && localStorage.getItem(LANG_KEY) === 'ar') location.replace('index_ar.html'); } catch { /* storage blocked */ }
+document.querySelectorAll('[data-lang]').forEach(a => a.addEventListener('click', () => {
+    try { localStorage.setItem(LANG_KEY, a.dataset.lang); } catch { /* storage blocked */ }
+}));
 const S = STAFF_STRINGS[LANG];
 const t = (key, vars = {}) => String(S[key] ?? STAFF_STRINGS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 const sep = LANG === 'ar' ? '، ' : ', ';
@@ -76,6 +84,8 @@ function normalPhone(raw) {
 }
 // Walk-ins saved without a name read naturally in both languages.
 const nameOf = (b) => (!b.name || ['Walk-in', 'زبون حاضر'].includes(b.name) ? t('walkIn') : b.name);
+// Keeps an Arabic name in one piece inside an English sentence, and the other way round.
+const apart = (s) => `\u2068${s}\u2069`;
 const hasPhone = (b) => !!digitsOnly(b.phone);
 
 // ── MESSAGES ──
@@ -130,7 +140,71 @@ function chime() {
         o.stop(start + 0.5);
     });
 }
-document.addEventListener('pointerdown', unlockSound);
+document.addEventListener('pointerdown', () => { unlockSound(); setTimeout(showSoundOff, 300); });
+
+// Browsers keep a page silent until someone touches it. Say so, instead of missing requests.
+function showSoundOff() {
+    $('sound-off').hidden = $('dashboard-view').hidden || !!(audio && audio.state === 'running');
+}
+
+// ── NEW REQUEST ALERT ──
+// Rings every few seconds until someone opens the request or it is answered. After
+// that, a request for tonight still waiting for an answer rings once every 5 minutes.
+const RING_EVERY = 4000, REMIND_EVERY = 5 * 60000;
+const ringing = new Set();   // booking ids nobody has looked at yet
+let ringTimer = null, lastRing = 0;
+
+function ring() {
+    lastRing = Date.now();
+    chime();
+    if ('vibrate' in navigator) navigator.vibrate([300, 150, 300]);
+}
+function showAlert() {
+    // Answered, or cancelled by the guest: nothing left to ring for.
+    ringing.forEach(id => { const b = findBooking(id); if (!b || b.archived || b.status !== 'Pending') ringing.delete(id); });
+    const list = [...ringing].map(findBooking).sort(byWhen);
+    $('alert-bar').hidden = !list.length;
+    if (list.length === 1) {
+        const b = list[0];
+        $('alert-text').textContent = t('newRequest', { name: apart(nameOf(b)), guests: guestsText(b.persons) }) + sep + dayText(b.date, { weekday: 'short', day: 'numeric', month: 'short' }) + sep + timeText(b.time);
+    } else if (list.length) $('alert-text').textContent = t('newRequests', { n: list.length });
+    if (list.length && !ringTimer) { ring(); ringTimer = setInterval(ring, RING_EVERY); }
+    if (!list.length && ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+}
+function seeAlert() {
+    ringing.clear();
+    showAlert();
+    closeSheet();
+    closeTable();
+    st.tab = 'new';
+    setView('tonight');
+    renderToday();
+}
+function remind() {
+    if ($('dashboard-view').hidden || ringTimer || Date.now() - lastRing < REMIND_EVERY) return;
+    const waiting = group('new').filter(b => b.date === tonight());
+    if (!waiting.length) return;
+    ring();
+    notify(t('stillWaiting', { n: waiting.length }));
+}
+
+// ── DEVICE SETTINGS ── (on unless switched off on this device)
+const setting = (k) => { try { return localStorage.getItem(`tawelty_staff_${k}`) !== 'off'; } catch { return true; } };
+function saveSetting(k, on) { try { localStorage.setItem(`tawelty_staff_${k}`, on ? 'on' : 'off'); } catch { /* storage blocked */ } }
+
+// Keeps the screen on. The browser drops this when the page is hidden, so ask again.
+let wakeLock = null;
+async function keepScreenOn() {
+    if (!('wakeLock' in navigator)) return;
+    const want = setting('screen') && !$('dashboard-view').hidden && document.visibilityState === 'visible';
+    try {
+        if (want && !wakeLock) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => { wakeLock = null; });
+        } else if (!setting('screen') && wakeLock) await wakeLock.release();
+    } catch { wakeLock = null; /* low battery, for example */ }
+}
+document.addEventListener('visibilitychange', keepScreenOn);
 
 // ── SIGN IN ──
 function login(e) {
@@ -179,6 +253,9 @@ onAuthStateChanged(auth, async (user) => {
         ['new', 'arriving', 'seated'].forEach(k => { $(`list-${k}`).innerHTML = `<p class="none">${esc(t('loading'))}</p>`; });
         listen();
         tick();
+        unlockSound();
+        setTimeout(showSoundOff, 800);
+        keepScreenOn();
     } catch (e) {
         console.error(e);
         await signOut(auth);
@@ -205,11 +282,10 @@ function listen() {
             snapshot.docChanges().forEach((change) => {
                 const d = change.doc.data();
                 if (change.type !== 'added' || d.archived || d.source === 'Manager' || d.status !== 'Pending') return;
-                chime();
-                if ('vibrate' in navigator) navigator.vibrate([200, 100, 200]);
-                notify(t('newRequest', { name: d.name, guests: guestsText(d.persons) }));
+                ringing.add(change.doc.id);
             });
         }
+        showAlert();
         first = false;
         runSync();
     }, (e) => { console.error(e); notify(t('offline')); }));
@@ -285,7 +361,7 @@ function tick() {
         const start = toMinutes(b.time);
         const here = b.status === 'Seated' && b.date >= addDays(today, -1);
         const due = b.status === 'Accepted' && b.date === today && now >= start && now < start + (Number(b.duration) || 3) * 60;
-        if (here || due) { guests += persons; tables += Math.ceil(persons / 4); }
+        if (here || due) { guests += persons; tables += tableParts(b.table).length || Math.ceil(persons / 4); }
     });
     $('live-seats').textContent = t('seatsNow', { n: guests, max: st.set.capacity });
     $('live-tables').textContent = t('tablesNow', { n: tables, max: st.set.tables });
@@ -358,6 +434,66 @@ const STATUS = {
     'No-Show': ['sNoShow', 'bad'], Declined: ['sDeclined', ''], Cancelled: ['sCancelled', ''],
 };
 
+// ── TABLES ──
+// "7" is one table, "7+8" is two joined tables. Names such as "Terrace 2" work too.
+const tableParts = (v) => String(v || '').split(/[+,،&]/).map(x => x.trim().toLowerCase()).filter(Boolean);
+
+// Tables in use while this booking would be sitting: table → { text, busy }.
+function tablesInUse(b) {
+    const from = toMinutes(b.time), to = from + (Number(b.duration) || 3) * 60, today = tonight();
+    const use = new Map();
+    st.bookings.forEach(x => {
+        if (x.id === b.id || x.archived || !x.table) return;
+        const seated = x.status === 'Seated' && b.date === today && x.date >= addDays(today, -1);
+        const s = toMinutes(x.time);
+        const due = x.status === 'Accepted' && x.date === b.date && s < to && s + (Number(x.duration) || 3) * 60 > from;
+        if (!seated && !due) return;
+        tableParts(x.table).forEach(p => {
+            if (seated || !use.has(p)) use.set(p, { name: nameOf(x), text: seated ? nameOf(x) : t('tableFrom', { time: timeText(x.time) }), busy: seated });
+        });
+    });
+    return use;
+}
+
+let tableFor = null;   // { id, seat }: seat = also mark the guests as seated
+function openTable(id, seat = false) {
+    const b = findBooking(id);
+    if (!b) return;
+    tableFor = { id, seat };
+    const use = tablesInUse(b), mine = tableParts(b.table);
+    const count = Math.min(60, Math.max(0, Math.round(st.set.tables || 0)));
+    $('table-for').textContent = `${apart(nameOf(b))}${sep}${guestsText(b.persons)}${sep}${timeText(b.time)}`;
+    $('table-grid').innerHTML = Array.from({ length: count }, (_, i) => String(i + 1)).map(n => {
+        const u = use.get(n), on = mine.includes(n);
+        return `<button type="button" class="${on ? 'on' : u ? (u.busy ? 'busy' : 'due') : ''}" data-action="pickTable" data-table="${n}" aria-pressed="${on}"><b>${n}</b>${u ? `<span>${esc(u.text)}</span>` : ''}</button>`;
+    }).join('');
+    $('table-other').value = mine.length === 1 && Number(mine[0]) >= 1 && Number(mine[0]) <= count ? '' : b.table || '';
+    $('table-none').textContent = t(seat ? 'seatNoTable' : 'noTable');
+    $('table-none').hidden = !seat && !b.table;
+    lastFocus = document.activeElement;
+    $('table-modal').style.display = 'block';
+    $('table-modal').scrollTop = 0;
+    document.body.classList.add('modal-open');
+}
+function closeTable() {
+    tableFor = null;
+    $('table-modal').style.display = 'none';
+    document.body.classList.remove('modal-open');
+}
+async function useTable(table) {
+    if (!tableFor) return;
+    const { id, seat } = tableFor, b = findBooking(id);
+    if (!b) return closeTable();
+    const use = tablesInUse(b), clash = tableParts(table).find(p => use.has(p));
+    if (clash && !confirm(t('tableTaken', { table: clash, name: use.get(clash).name }))) return;
+    closeTable();
+    if (seat) return setStatus(id, 'Seated', table);
+    try {
+        await updateDoc(doc(db, 'reservations', id), { table });
+        notify(table ? t('tableSaved', { name: nameOf(b), table }) : t('tableCleared'));
+    } catch (e) { failed(e); }
+}
+
 function card(b, { showStatus = false } = {}) {
     const today = tonight();
     const id = esc(b.id);
@@ -417,6 +553,7 @@ function card(b, { showStatus = false } = {}) {
         <div class="bk-top"><h3>${esc(nameOf(b))}</h3><div class="bk-time">${esc(timeText(b.time))}${when ? `<small>${esc(when)}</small>` : ''}</div></div>
         <p class="strong">${esc(guestsText(b.persons))}${hasPhone(b) ? `${sep}<span dir="ltr">${esc(b.phone)}</span>` : ''}</p>
         ${from && showStatus ? `<p>${esc(from)}</p>` : ''}
+        ${!off && ['Accepted', 'Seated'].includes(b.status) && b.date >= addDays(today, -1) ? `<button type="button" class="tbl ${b.table ? 'set' : ''}" data-action="openTable" data-id="${id}">${esc(b.table ? t('table', { table: b.table }) : t('addTable'))}</button>` : b.table ? `<p class="strong">${esc(t('table', { table: b.table }))}</p>` : ''}
         ${room}
         ${tags.length ? `<div class="tags">${tags.map(([l, c]) => `<span class="tag ${c}">${esc(l)}</span>`).join('')}</div>` : ''}
         ${b.note ? `<p class="note">${esc(b.note)}</p>` : ''}
@@ -450,7 +587,7 @@ function renderCalendar() {
     let items;
     if (q) {
         const qd = digitsOnly(q).replace(/^0+/, '');
-        items = st.bookings.filter(b => [b.name, b.phone, b.note].some(v => String(v || '').toLowerCase().includes(q)) || (qd.length >= 4 && digitsOnly(b.phone).includes(qd)));
+        items = st.bookings.filter(b => [b.name, b.phone, b.note, b.table && t('table', { table: b.table })].some(v => String(v || '').toLowerCase().includes(q)) || (qd.length >= 4 && digitsOnly(b.phone).includes(qd)));
     } else if (st.calMode === 'past') items = live.filter(b => b.date < today);
     else if (st.calMode === 'cancelled') items = st.bookings.filter(b => b.archived || b.status === 'Declined');
     else items = live.filter(b => (st.calDay ? b.date === st.calDay : b.date >= today));
@@ -491,14 +628,16 @@ const declinedMsg = (b) => { const f = facts(b); return `Hello ${b.name}, we're 
 const reminderMsg = (b) => { const f = facts(b); return `Hi ${b.name}, a reminder of your booking at ${st.restaurant}: ${f.en1}, ${f.gEn}. We look forward to seeing you!\nYour booking: ${f.link}\n\nمرحباً ${b.name}، نذكرك بحجزك في ${f.ar}: ${f.ar1}، ${f.gAr}. نتطلع لرؤيتك!\nحجزك: ${f.link}`; };
 const reviewMsg = (b) => { const f = facts(b); return `Hi ${b.name}, thank you for visiting ${st.restaurant}! We'd love to hear how it was: ${f.link}\n\nمرحباً ${b.name}، شكراً لزيارتك ${f.ar}! يسعدنا سماع رأيك: ${f.link}`; };
 
-async function setStatus(id, status) {
+async function setStatus(id, status, table) {
     const b = findBooking(id);
     if (!b) return;
+    // Seating asks for the table first, unless it's known or this device doesn't use them.
+    if (status === 'Seated' && table === undefined && !b.table && setting('table')) return openTable(id, true);
     if (status === 'Declined' && !confirm(t('confirmDecline'))) return;
-    const before = b.status;
+    const before = { status: b.status, ...(table ? { table: b.table || '' } : {}) };
     st.open.delete(id);
     try {
-        await updateDoc(doc(db, 'reservations', id), { status });
+        await updateDoc(doc(db, 'reservations', id), { status, ...(table ? { table } : {}) });
         const name = nameOf(b);
         if (status === 'Accepted' || status === 'Declined') {
             const text = t(status === 'Accepted' ? 'didAccept' : 'didDecline', { name });
@@ -506,9 +645,9 @@ async function setStatus(id, status) {
             return;
         }
         // Seat, Finish and No-show act at once; a slip can be undone.
-        notify(t({ Seated: 'didSeat', Finished: 'didFinish', 'No-Show': 'didNoShow' }[status], { name }), {
+        notify(table ? t('didSeatAt', { name, table }) : t({ Seated: 'didSeat', Finished: 'didFinish', 'No-Show': 'didNoShow' }[status], { name }), {
             label: t('undo'),
-            run: () => updateDoc(doc(db, 'reservations', id), { status: before }).then(() => notify(t('undone')), failed),
+            run: () => updateDoc(doc(db, 'reservations', id), before).then(() => notify(t('undone')), failed),
         });
     } catch (e) { failed(e); }
 }
@@ -539,6 +678,7 @@ async function openSheet(id) {
     $('m-name').value = b ? b.name || '' : '';
     $('m-phone').value = b && hasPhone(b) ? b.phone : '';
     $('m-guests').value = b ? b.persons || 2 : 2;
+    $('m-table').value = b ? b.table || '' : '';
     $('m-duration').value = b ? b.duration || 3 : (st.set ? st.set.duration : 3);
     $('m-date').min = b && b.date < tonight() ? b.date : tonight();
     $('m-date').value = b ? b.date : (st.view === 'calendar' && st.calDay) || tonight();
@@ -598,6 +738,8 @@ async function saveBooking() {
     const phone = normalPhone(typed);
     if (typed && (phone.length < 7 || phone.length > 16)) return notify(t('badPhone'));
     const data = { name: $('m-name').value.trim() || t('walkIn'), phone: phone || 'N/A', persons };
+    const table = $('m-table').value.trim();
+    if (table || (editing && (findBooking(editing) || {}).table)) data.table = table;
     Object.assign(data, { date: $('m-date').value, time: $('m-time').value, duration: Math.max(0.5, Math.min(8, Number($('m-duration').value) || 3)) });
     if (!data.date || !data.time) return notify(t('needDate'));
     Object.assign(data, realSlot(data.date, data.time));
@@ -897,6 +1039,13 @@ bindActions({
     logout,
     togglePause,
     testSound: chime,
+    seeAlert,
+    openTable: (el) => openTable(el.dataset.id),
+    pickTable: (el) => useTable(el.dataset.table),
+    tableOther: () => { const v = $('table-other').value.trim(); if (v) useTable(v); else $('table-other').focus(); },
+    tableNone: () => useTable(''),
+    closeTable,
+    closeTableBg: (el, e) => { if (e.target === el) closeTable(); },
     setView: (el) => setView(el.dataset.view),
     setTab: (el) => { st.tab = el.dataset.tab; renderToday(); },
     status: (el) => setStatus(el.dataset.id, el.dataset.status),
@@ -941,5 +1090,9 @@ $('menu-file').addEventListener('change', (e) => uploadTo('menu', e.target, 'men
 $('m-now').addEventListener('change', seatNowChanged);
 $('m-date').addEventListener('change', () => { if (!editing) fillTimes(); updateHint(); });
 ['m-time', 'm-guests', 'm-duration'].forEach(id => $(id).addEventListener('change', updateHint));
-setInterval(tick, 10000);
+['screen', 'table'].forEach(k => {
+    $(`set-${k}`).checked = setting(k);
+    $(`set-${k}`).addEventListener('change', (e) => { saveSetting(k, e.target.checked); keepScreenOn(); });
+});
+setInterval(() => { tick(); remind(); showSoundOff(); keepScreenOn(); }, 10000);
 setInterval(() => { if (!$('dashboard-view').hidden) { renderAll(); showPaused(); } }, 60000);

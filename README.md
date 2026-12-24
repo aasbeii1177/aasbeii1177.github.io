@@ -30,6 +30,18 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
+## New in v8.5: louder alerts and table numbers (staff portal)
+
+- A new request rings every 4 seconds until someone presses "See it" or answers it. Tonight's requests that are still waiting ring again every 5 minutes.
+- If the browser has the sound blocked, a red bar says so. One tap turns it on.
+- The screen stays on while the portal is open (Venue → Account to turn off, per device).
+- Table numbers: Seat asks which table, with taken and reserved tables marked. Joined tables are written 7+8. Stored as `table` on the booking. Can be turned off per device in Venue → Account.
+- `firestore.rules` is unchanged.
+
+## New in v8.4
+
+- Staff portal: a language button is always visible (side menu on laptops, top bar on phones), and each device remembers its language. Pause moved beside the seat counter.
+
 ## Fixed in v8.3.1
 
 - Right after an upload, the browser could show the old `admin.html` with the new code, and opening a venue failed ("Cannot read properties of null"). The admin page now fetches its new version by itself.

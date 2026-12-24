@@ -27,7 +27,8 @@ export const STAFF_STRINGS = {
         notLoaded: 'Your restaurant hasn’t loaded yet. Please try again.', loading: 'Loading…',
         noGallery: 'No photos yet.', noMenu: 'No menu photos yet.', cover: 'Main', remove: 'Remove', uploading: 'Uploading {n} of {max}…', uploadFailed: 'Upload failed: {msg}', badUrl: 'Links must start with https://', profileSaved: 'Saved. Guests can see it now.', savePage: 'Save page', unsaved: 'Added. Press Save page to publish it.',
         noWaitlist: 'Nobody is waiting.', waiting: '{n} waiting', message: 'Message', book: 'Book', messaged: 'Messaged', removeWait: 'Remove {name} from the waitlist?', confirmBook: 'Book {name}: {when}, {guests}?\n\nThis confirms the booking and opens WhatsApp to tell them.',
-        newRequest: 'New request: {name}, {guests}', error: 'Something went wrong: {msg}',
+        newRequest: 'New request: {name}, {guests}', newRequests: '{n} new requests', stillWaiting: 'Requests still waiting for an answer: {n}',
+        table: 'Table {table}', addTable: 'Add table', noTable: 'Remove the table', seatNoTable: 'Seat without a table number', tableFrom: 'from {time}', tableTaken: 'Table {table} is taken by {name}. Use it anyway?', tableSaved: '{name}: table {table}.', tableCleared: 'Table removed.', didSeatAt: '{name} is seated at table {table}.', error: 'Something went wrong: {msg}',
     },
     ar: {
         loginFailed: 'اسم المستخدم أو كلمة المرور غير صحيحة.', noAccess: 'هذا الحساب لا يملك صلاحية دخول بوابة الموظفين.', signingIn: 'جاري الدخول…', signIn: 'دخول',
@@ -56,6 +57,7 @@ export const STAFF_STRINGS = {
         notLoaded: 'لم يتم تحميل مطعمك بعد. حاول مجدداً.', loading: 'جاري التحميل…',
         noGallery: 'لا توجد صور بعد.', noMenu: 'لا توجد صور للقائمة بعد.', cover: 'الرئيسية', remove: 'إزالة', uploading: 'جاري رفع {n} من {max}…', uploadFailed: 'فشل الرفع: {msg}', badUrl: 'يجب أن يبدأ الرابط بـ https://', profileSaved: 'تم الحفظ، ويراه الزبائن الآن.', savePage: 'احفظ الصفحة', unsaved: 'تمت الإضافة. اضغط «احفظ الصفحة» لنشرها.',
         noWaitlist: 'لا أحد ينتظر.', waiting: 'المنتظرون {n}', message: 'راسله', book: 'احجز', messaged: 'تمت مراسلته', removeWait: 'إزالة {name} من قائمة الانتظار؟', confirmBook: 'حجز لـ {name}: {when}، {guests}؟\n\nسيتم تأكيد الحجز وفتح واتساب لإبلاغه.',
-        newRequest: 'طلب جديد: {name}، {guests}', error: 'حدث خطأ: {msg}',
+        newRequest: 'طلب جديد: {name}، {guests}', newRequests: 'طلبات جديدة: {n}', stillWaiting: 'طلبات ما زالت بانتظار الرد: {n}',
+        table: 'طاولة {table}', addTable: 'حدد الطاولة', noTable: 'إزالة الطاولة', seatNoTable: 'أجلِس بدون رقم طاولة', tableFrom: 'من {time}', tableTaken: 'الطاولة {table} مشغولة بـ {name}. استخدامها على أي حال؟', tableSaved: '{name}: طاولة {table}.', tableCleared: 'تمت إزالة الطاولة.', didSeatAt: 'تم إجلاس {name} على الطاولة {table}.', error: 'حدث خطأ: {msg}',
     },
 };

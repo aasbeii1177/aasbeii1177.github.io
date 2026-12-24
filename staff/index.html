@@ -28,7 +28,7 @@
         <div class="field"><label for="password">Password</label><input type="password" id="password" class="input" dir="ltr" autocomplete="current-password"></div>
         <button type="submit" class="btn btn-gold" id="login-btn">Sign in</button>
         <p id="login-msg" class="err" role="alert" hidden></p>
-        <a href="index_ar.html" class="link" lang="ar">العربية</a>
+        <a href="index_ar.html" class="link" data-lang="ar" lang="ar">العربية</a>
     </form>
 
     <div id="dashboard-view" class="app" hidden>
@@ -39,17 +39,20 @@
                 <button type="button" class="nav-tab" data-nav="waitlist" data-action="setView" data-view="waitlist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><span>Waitlist</span><span class="dot" id="dot-waitlist" hidden></span></button>
                 <button type="button" class="nav-tab" data-nav="venue" data-action="setView" data-view="venue"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V11a8 8 0 0 1 16 0v10zM10 21v-6h4v6"/></svg><span>Venue</span><span class="dot" id="dot-venue" hidden></span></button>
             </nav>
+            <a href="index_ar.html" class="side-lang" data-lang="ar" lang="ar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>العربية</span></a>
             <button type="button" class="side-out" data-action="logout"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg><span>Sign out</span></button>
         </div>
         <div>
+            <div class="alert-bar" id="alert-bar" role="alert" hidden><span id="alert-text"></span><button type="button" data-action="seeAlert">See it</button></div>
+            <button type="button" class="sound-off" id="sound-off" hidden>Alert sound is off on this device. Tap here to turn it on.</button>
             <header class="top">
                 <div class="top-row">
                     <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
                     <div><h1 id="manager-title"></h1><div class="clock" id="clock"></div></div>
-                    <button type="button" class="pause" id="btn-pause" data-action="togglePause">Pause</button>
+                    <a href="index_ar.html" class="top-lang" data-lang="ar" lang="ar" aria-label="العربية" title="العربية">ع</a>
                     <button type="button" class="top-out" data-action="logout" aria-label="Sign out" title="Sign out"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8M10 12h11M17 8l4 4-4 4"/></svg></button>
                 </div>
-                <div class="seats"><p><span id="live-seats"></span><span id="live-tables"></span></p><div class="meter"><i id="meter"></i></div></div>
+                <div class="seats"><div><p><span id="live-seats"></span><span id="live-tables"></span></p><div class="meter"><i id="meter"></i></div></div><button type="button" class="pause" id="btn-pause" data-action="togglePause">Pause</button></div>
                 <div class="paused-note" id="paused-note" hidden>Online bookings are paused for today.</div>
             </header>
 
@@ -142,7 +145,9 @@
                             <h2>Account</h2>
                             <div class="row"><div><b>Signed in</b><span id="account-name" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="logout">Sign out</button></div>
                             <div class="row"><div><b>Alert sound</b><span>A chime plays when a new request arrives. Keep this page open.</span></div><button type="button" class="btn btn-quiet" data-action="testSound">Test sound</button></div>
-                            <div class="row"><div><b>Language</b></div><a href="index_ar.html" class="btn btn-quiet" lang="ar">العربية</a></div>
+                            <div class="row"><label for="set-screen"><b>Keep the screen on</b><span>While this page is open, so requests are always in view.</span></label><input type="checkbox" class="switch" id="set-screen"></div>
+                            <div class="row"><label for="set-table"><b>Ask for the table when seating</b><span>Turn off if you don’t use table numbers.</span></label><input type="checkbox" class="switch" id="set-table"></div>
+                            <div class="row"><div><b>Language</b></div><a href="index_ar.html" class="btn btn-quiet" data-lang="ar" lang="ar">العربية</a></div>
                         </div>
                     </div>
                 </section>
@@ -162,8 +167,20 @@
             <div class="field"><label for="m-name">Guest name <span class="opt">(optional)</span></label><input type="text" id="m-name" class="input" placeholder="Walk-in" maxlength="80"></div>
             <div class="two"><div class="field"><label for="m-phone">Phone <span class="opt">(optional)</span></label><input type="tel" id="m-phone" class="input" dir="ltr" placeholder="0912 345 678" inputmode="tel"></div>
             <div class="field" id="m-duration-row"><label for="m-duration">Hours</label><input type="number" id="m-duration" class="input" min="1" max="8" step="0.5" inputmode="decimal"></div></div>
+            <div class="field"><label for="m-table">Table <span class="opt">(optional)</span></label><input type="text" id="m-table" class="input" maxlength="20" placeholder="7"></div>
             <p class="hint" id="m-hint" style="margin-bottom:12px;"></p>
             <button type="button" class="btn btn-gold" id="m-save" data-action="saveBooking">Save booking</button>
+        </div>
+    </div>
+    <!-- TABLE PICKER -->
+    <div id="table-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="table-title" data-action="closeTableBg">
+        <div class="sheet">
+            <button type="button" class="close" data-action="closeTable" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <h2 id="table-title">Which table?</h2>
+            <p class="hint" id="table-for" style="margin-bottom:14px;"></p>
+            <div class="tables" id="table-grid"></div>
+            <div class="field"><label for="table-other">Another table, or joined tables</label><div class="url-add" style="margin-top:0;"><input type="text" id="table-other" class="input" maxlength="20"><button type="button" class="btn btn-dark" data-action="tableOther">Use</button></div><span class="hint">For joined tables write 7+8.</span></div>
+            <button type="button" class="btn btn-quiet" id="table-none" data-action="tableNone">No table</button>
         </div>
     </div>
     <div class="toast" id="toast" role="status"></div>
