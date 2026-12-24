@@ -45,7 +45,6 @@
         <div>
             <div class="alert-bar" id="alert-bar" role="alert" hidden><span id="alert-text"></span><button type="button" data-action="seeAlert">See it</button></div>
             <button type="button" class="sound-off" id="sound-off" hidden>Alert sound is off on this device. Tap here to turn it on.</button>
-            <div class="push-bar" id="push-bar" hidden><p id="push-text">Get new requests when the phone is locked or you’re in another app.</p><button type="button" class="btn btn-gold" id="push-on" data-action="pushOn">Turn on</button><button type="button" class="link" data-action="pushLater">Not now</button></div>
             <header class="top">
                 <div class="top-row">
                     <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
@@ -145,9 +144,8 @@
                         <div class="card-box">
                             <h2>Account</h2>
                             <div class="row"><div><b>Signed in</b><span id="account-name" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="logout">Sign out</button></div>
-                            <div class="row push-row"><div><b>Notifications</b><span id="push-status"></span></div><div class="acts" style="margin:0;"><button type="button" class="btn btn-quiet" id="push-test" data-action="pushTest" hidden>Send a test</button><button type="button" class="btn btn-dark" id="push-toggle" data-action="pushToggle"></button></div></div>
                             <div class="row"><div><b>Alert sound</b><span>A chime plays when a new request arrives. Keep this page open.</span></div><button type="button" class="btn btn-quiet" data-action="testSound">Test sound</button></div>
-                            <div class="row"><label for="set-screen"><b>Keep the screen on</b><span>While this page is open, so requests are always in view.</span></label><input type="checkbox" class="switch" id="set-screen"></div>
+                            <div class="row"><label for="set-screen"><b>Keep the screen on</b><span>While this page is open, so requests are always in view.</span><span id="screen-status" class="screen-status"></span></label><input type="checkbox" class="switch" id="set-screen"></div>
                             <div class="row"><label for="set-table"><b>Ask for the table when seating</b><span>Turn off if you don’t use table numbers.</span></label><input type="checkbox" class="switch" id="set-table"></div>
                             <div class="row"><div><b>Language</b></div><a href="index_ar.html" class="btn btn-quiet" data-lang="ar" lang="ar">العربية</a></div>
                         </div>

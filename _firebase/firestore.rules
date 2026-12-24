@@ -240,19 +240,6 @@ service cloud.firestore {
       allow list, write: if isAdmin();
     }
 
-    // ── STAFF DEVICES (phones that get notifications for new requests) ──
-    // Staff add, refresh and remove their own device. Nobody reads the list here:
-    // only _firebase/functions does.
-    match /staff_devices/{id} {
-      allow create, update: if isStaff()
-        && request.resource.data.keys().hasOnly(['email', 'token', 'lang', 'testAt', 'updatedAt'])
-        && request.resource.data.email == myEmail()
-        && filledText(request.resource.data.token, 4096)
-        && request.resource.data.lang in ['en', 'ar']
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin() || (signedIn() && resource.data.email == myEmail());
-    }
-
     // ── SITE SETTINGS (home photo) ──
     match /app_settings/{docId} {
       allow read: if true;

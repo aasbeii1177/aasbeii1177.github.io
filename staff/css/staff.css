@@ -192,12 +192,5 @@ body.modal-open .alert-bar { position: fixed; inset-inline: 0; }
 .switch { width: 28px; height: 28px; accent-color: var(--gold); flex-shrink: 0; }
 .row label { flex: 1; cursor: pointer; }
 
-/* Notifications */
-.push-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--gold-pale); padding: 12px 20px; font-size: 15px; }
-.push-bar[hidden] { display: none; }
-.push-bar p { flex: 1 1 220px; font-weight: 600; }
-.push-bar .btn { width: auto; min-height: 46px; padding: 4px 20px; font-size: 15px; }
-.push-bar .link { min-height: 46px; }
-.push-row { flex-wrap: wrap; }
-.push-row > div:first-child { flex: 1 1 200px; }
-.push-row .btn { flex: 0 0 auto; }
+.screen-status { display: block; font-weight: 600; }
+.screen-status.bad-text { color: var(--red) !important; }

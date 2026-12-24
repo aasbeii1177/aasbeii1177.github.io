@@ -1,9 +1,9 @@
 // Tawelty staff portal offline helper (scope: /staff/).
 // Change VERSION whenever you upload new staff files.
-const VERSION = 'v8.6.0';
+const VERSION = 'v8.7.0';
 const CACHE = 'tawelty-staff-' + VERSION;
 const PRECACHE = ['./', './index.html', './index_ar.html', './manifest.json', './css/staff.css', '../css/site.css', '../img/logo.png', '../img/logo-mark.png',
-    './js/staff.js', './js/i18n.js', './js/push.js', './js/sw-register.js'];
+    './js/staff.js', './js/i18n.js', './js/remember.js', './js/sw-register.js'];
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -35,30 +35,4 @@ self.addEventListener('fetch', (event) => {
             })
             .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
     );
-});
-
-// ── NOTIFICATIONS ── sent by _firebase/functions when a guest asks for a table.
-// They show even when the phone is locked or the portal is closed.
-self.addEventListener('push', (event) => {
-    let d = {};
-    try { const j = event.data.json(); d = j.data || j; } catch { /* no readable content */ }
-    event.waitUntil((async () => {
-        const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        // The portal rings by itself when it is on the screen.
-        const watching = pages.some(p => p.visibilityState === 'visible' && new URL(p.url).pathname.startsWith('/staff/'));
-        await self.registration.showNotification(d.title || 'Tawelty', {
-            body: d.body || '', tag: d.id || 'tawelty', renotify: true, requireInteraction: d.type === 'booking',
-            icon: '/img/icon-192.png', lang: d.lang || 'en', dir: d.lang === 'ar' ? 'rtl' : 'ltr',
-            ...(watching ? { silent: true } : { vibrate: [500, 200, 500, 200, 500] }),
-        });
-    })());
-});
-self.addEventListener('notificationclick', (event) => {
-    event.notification.close();
-    event.waitUntil((async () => {
-        const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        const open = pages.find(p => new URL(p.url).pathname.startsWith('/staff/'));
-        if (open) { open.postMessage('see-requests'); return open.focus(); }
-        return self.clients.openWindow('/staff/index.html');
-    })());
 });
