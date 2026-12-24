@@ -1,5 +1,5 @@
 // Firebase setup for every Tawelty page.
-// The SDK version lives in the four fb-*.js files: change it in all four together.
+// The SDK version lives in the five fb-*.js files: change it in all five together.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 

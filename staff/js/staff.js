@@ -11,6 +11,7 @@ import { esc, bgUrl, waLink, digitsOnly, formatDate, formatTime12, bindActions, 
 import { syncBookings, clearOrphanSlots } from '../../js/sync.js';
 import { venueSettings, indexToTime, timeToIndex, realSlot, nightOf, currentNight, nightNote } from '../../js/booking-core.js';
 import { STAFF_STRINGS } from './i18n.js';
+import { pushState, turnOn, sendTest, refresh, removeDevice, hidePrompt, promptHidden, clearShown } from './push.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 
@@ -31,6 +32,7 @@ const storage = getStorage(app);
 const st = {
     restaurant: '',       // restaurant name (bookings are linked by name)
     restaurantAr: '',
+    email: '',            // who is signed in
     resId: null,          // restaurants/{id}
     res: null,            // restaurant document
     set: null,            // opening hours, seats and tables, with defaults
@@ -188,6 +190,34 @@ function remind() {
     notify(t('stillWaiting', { n: waiting.length }));
 }
 
+// ── NOTIFICATIONS ── (locked phone, or another app open; see push.js)
+function showPush() {
+    const state = pushState();
+    $('push-bar').hidden = state === 'on' || state === 'none' || state === 'blocked' || promptHidden();
+    $('push-text').textContent = t(state === 'install' ? 'pushInstall' : 'pushWhy');
+    $('push-on').hidden = state === 'install';
+    $('push-status').textContent = t({ on: 'pushIsOn', off: 'pushWhy', blocked: 'pushBlocked', install: 'pushInstall', none: 'pushNone' }[state]);
+    $('push-toggle').hidden = !['on', 'off'].includes(state);
+    $('push-toggle').textContent = t(state === 'on' ? 'pushOff' : 'pushOn');
+    $('push-test').hidden = state !== 'on';
+}
+async function pushDo(work, done) {
+    const buttons = ['push-on', 'push-toggle', 'push-test'].map($);
+    buttons.forEach(b => { b.disabled = true; });
+    try {
+        const ok = await work();
+        notify(t(ok === false ? 'pushBlocked' : done));
+    } catch (e) {
+        console.error(e);
+        notify(t(e.code === 'permission-denied' ? 'pushRules' : 'pushFailed', { msg: e.message }));
+    } finally { buttons.forEach(b => { b.disabled = false; }); showPush(); }
+}
+const pushOn = () => pushDo(() => turnOn(st.email, LANG), 'pushTestSent');
+const pushTest = () => pushDo(() => sendTest(st.email, LANG), 'pushTestSent');
+const pushToggle = () => (pushState() === 'on' ? pushDo(() => removeDevice(true), 'pushTurnedOff') : pushOn());
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'see-requests' && !$('dashboard-view').hidden) seeAlert(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('dashboard-view').hidden) clearShown(); });
+
 // ── DEVICE SETTINGS ── (on unless switched off on this device)
 const setting = (k) => { try { return localStorage.getItem(`tawelty_staff_${k}`) !== 'off'; } catch { return true; } };
 function saveSetting(k, on) { try { localStorage.setItem(`tawelty_staff_${k}`, on ? 'on' : 'off'); } catch { /* storage blocked */ } }
@@ -230,7 +260,9 @@ function logout() {
     // Signed out, this device gets no alerts, so a slip of the finger is worth a question.
     if (!confirm(t('confirmOut'))) return;
     st.unsubscribe.forEach(f => f());
-    signOut(auth).then(() => window.location.reload());
+    // This device must stop getting the restaurant's requests. Don't wait long if offline.
+    Promise.race([removeDevice(false).catch(() => {}), new Promise(r => setTimeout(r, 3000))])
+        .then(() => signOut(auth)).then(() => window.location.reload());
 }
 
 onAuthStateChanged(auth, async (user) => {
@@ -243,6 +275,7 @@ onAuthStateChanged(auth, async (user) => {
             return showLogin(user.email === ADMIN_EMAIL ? '' : t('noAccess'));
         }
         st.restaurant = managerSnap.data().restaurant;
+        st.email = user.email;
         $('account-name').textContent = managerSnap.data().username || user.email.replace('@tawelty.com', '');
         await loadResDoc();
         st.restaurantAr = (st.res && st.res.nameAr) || st.restaurant;
@@ -254,6 +287,9 @@ onAuthStateChanged(auth, async (user) => {
         listen();
         tick();
         unlockSound();
+        showPush();
+        clearShown();
+        refresh(user.email, LANG).catch(e => console.warn('Notifications not refreshed', e));
         setTimeout(showSoundOff, 800);
         keepScreenOn();
     } catch (e) {
@@ -1039,6 +1075,10 @@ bindActions({
     logout,
     togglePause,
     testSound: chime,
+    pushOn,
+    pushTest,
+    pushToggle,
+    pushLater: () => { hidePrompt(); showPush(); notify(t('pushLaterSaid')); },
     seeAlert,
     openTable: (el) => openTable(el.dataset.id),
     pickTable: (el) => useTable(el.dataset.table),

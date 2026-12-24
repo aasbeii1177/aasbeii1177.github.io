@@ -45,6 +45,7 @@
         <div>
             <div class="alert-bar" id="alert-bar" role="alert" hidden><span id="alert-text"></span><button type="button" data-action="seeAlert">عرض الطلب</button></div>
             <button type="button" class="sound-off" id="sound-off" hidden>صوت التنبيه متوقف على هذا الجهاز. اضغط هنا لتشغيله.</button>
+            <div class="push-bar" id="push-bar" hidden><p id="push-text">لتصلك الطلبات الجديدة والهاتف مقفل أو وأنت في تطبيق آخر.</p><button type="button" class="btn btn-gold" id="push-on" data-action="pushOn">تشغيل</button><button type="button" class="link" data-action="pushLater">ليس الآن</button></div>
             <header class="top">
                 <div class="top-row">
                     <img src="../img/logo-mark.png" alt="Tawelty" width="80" height="37">
@@ -144,6 +145,7 @@
                         <div class="card-box">
                             <h2>الحساب</h2>
                             <div class="row"><div><b>الحساب الحالي</b><span id="account-name" dir="ltr"></span></div><button type="button" class="btn btn-quiet" data-action="logout">تسجيل الخروج</button></div>
+                            <div class="row push-row"><div><b>الإشعارات</b><span id="push-status"></span></div><div class="acts" style="margin:0;"><button type="button" class="btn btn-quiet" id="push-test" data-action="pushTest" hidden>أرسل تجربة</button><button type="button" class="btn btn-dark" id="push-toggle" data-action="pushToggle"></button></div></div>
                             <div class="row"><div><b>صوت التنبيه</b><span>يصدر صوت عند وصول طلب جديد. أبقِ هذه الصفحة مفتوحة.</span></div><button type="button" class="btn btn-quiet" data-action="testSound">جرّب الصوت</button></div>
                             <div class="row"><label for="set-screen"><b>إبقاء الشاشة مضاءة</b><span>ما دامت هذه الصفحة مفتوحة، لتبقى الطلبات أمامك.</span></label><input type="checkbox" class="switch" id="set-screen"></div>
                             <div class="row"><label for="set-table"><b>السؤال عن الطاولة عند الإجلاس</b><span>أوقفه إذا كنت لا تستخدم أرقام الطاولات.</span></label><input type="checkbox" class="switch" id="set-table"></div>

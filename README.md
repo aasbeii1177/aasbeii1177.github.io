@@ -30,6 +30,31 @@ Plain HTML, CSS and JavaScript. No build step: upload the files to the GitHub Pa
 All old addresses still work: `/`, `/index_ar.html`, `/admin.html`, `/staff/`, `/staff/index_ar.html`, `?restaurant=Name`.
 New: `?venue=Name` opens a restaurant page, `?booking=CODE` opens one booking.
 
+## New in v8.6: notifications on locked phones (staff portal)
+
+New requests reach staff phones like a normal app notification, also when the phone is locked or another app is open. They repeat after 1 and 3 minutes until someone answers. The website can't do this alone: a small program on Firebase (`_firebase/functions`) sends them.
+
+**Set it up once (needs the Firebase Blaze plan and a computer):**
+
+1. Upload all the site files as usual.
+2. Install Node.js 22 or newer from nodejs.org.
+3. Unzip this package on the computer. Open a terminal in its `_firebase` folder (Windows: open the folder, type `cmd` in the address bar, press Enter).
+4. Run these one at a time:
+   - `npm install -g firebase-tools`
+   - `firebase login` (sign in with the Google account that owns Tawelty)
+   - `cd functions` then `npm install` then `cd ..`
+   - `firebase deploy --only functions,firestore:rules`
+5. If the first deploy says a permission is still being prepared, wait 5 minutes and run the last command again.
+
+The last command also publishes `firestore.rules`, so there is nothing to paste in the console.
+
+**On each staff phone:** sign in to the staff portal, press Turn on, allow notifications, then lock the phone. A test arrives in about 10 seconds. iPhone and iPad need iOS 16.4 or newer, and the portal must first be added to the Home Screen.
+
+- Don't upload `_firebase/functions/node_modules` to GitHub.
+- A notification shows the guest's name, party size and time, never the phone number.
+- Signing out removes the device. Removing a login in admin also stops its notifications.
+- New collection: `staff_devices`.
+
 ## New in v8.5: louder alerts and table numbers (staff portal)
 
 - A new request rings every 4 seconds until someone presses "See it" or answers it. Tonight's requests that are still waiting ring again every 5 minutes.
