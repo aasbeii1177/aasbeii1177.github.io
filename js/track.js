@@ -70,6 +70,9 @@ function findSource() {
     return { src: 'other' };
 }
 
+// Read once, straight away: opening a restaurant from a link clears the address.
+const SOURCE = findSource();
+
 const device = () => {
     try {
         const coarse = matchMedia('(pointer: coarse)').matches;
@@ -90,7 +93,7 @@ function session() {
         const today = damascusDateStr();
         let last = '';
         try { last = localStorage.getItem(LAST_DAY_KEY) || ''; } catch { last = ''; }
-        s = { ...findSource(), ret: /^\d{4}-\d{2}-\d{2}$/.test(last) && last < today, sent: 0, once: [], fresh: true };
+        s = { ...SOURCE, ret: /^\d{4}-\d{2}-\d{2}$/.test(last) && last < today, sent: 0, once: [], fresh: true };
         try { localStorage.setItem(LAST_DAY_KEY, today); } catch { /* private mode */ }
     }
     return s;

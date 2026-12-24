@@ -11,6 +11,7 @@ import { damascusDateStr, addDays } from './time.js';
 import { venueSettings, nightOf, currentNight } from './booking-core.js';
 import { syncBookings, clearOrphanSlots } from './sync.js';
 import { openGrowth } from './admin-stats.js';
+import { mountShareLinks } from './share-links.js';
 
 const auth = getAuth(app);
 const storage = getStorage(app);
@@ -85,7 +86,10 @@ function setView(view) {
     if (view === 'venues') renderVenues();
     if (view === 'requests') loadRequests();
     if (view === 'reports') openReports();
-    if (view === 'growth') openGrowth();
+    if (view === 'growth') {
+        openGrowth();
+        mountShareLinks($('growth-share'), { venues: st.venues.filter(v => v.venueType !== 'fanzone'), notify });
+    }
     if (view === 'settings') loadHero();
 }
 
@@ -214,9 +218,7 @@ function fillEditor(v, id) {
     $('ed-links').hidden = $('delete-wrap').hidden = $('accounts-wrap').hidden = $('btn-add-login').hidden = isNew;
     $('new-login-hint').hidden = !isNew;
     if (!isNew) {
-        const q = encodeURIComponent(v.name);
-        $('link-book').textContent = `https://taweltysy.com/?restaurant=${q}`;
-        $('link-page').textContent = `https://taweltysy.com/?venue=${q}`;
+        mountShareLinks($('venue-share'), { venue: { id, name: v.name }, notify });
         loadLogins();
     }
     const r = st.request;
@@ -389,11 +391,6 @@ async function deleteVenue() {
         closeEditor();
         notify(`${v.name} was deleted.`);
     } catch (e) { failed(e); }
-}
-
-async function copyLink(el) {
-    const text = $(el.dataset.from).textContent;
-    try { await navigator.clipboard.writeText(text); notify('Link copied.'); } catch { prompt('Copy this link:', text); }
 }
 
 // ── STAFF LOGINS ──
@@ -675,7 +672,7 @@ bindActions({
     setView: (el) => setView(el.dataset.view),
     newVenue: () => newVenue(),
     editVenue: (el) => { if (el.dataset.id !== st.editing) editVenue(el.dataset.id); },
-    closeEditor, toggleLive, saveVenue, deleteVenue, addLogin, copyLink,
+    closeEditor, toggleLive, saveVenue, deleteVenue, addLogin,
     edTab: (el) => setTab(el.dataset.tab),
     resetPassword, deleteLogin,
     pickFile: (el) => $(el.dataset.target).click(),
@@ -686,7 +683,7 @@ bindActions({
 
 $('login-section').addEventListener('submit', login);
 $('v-search').addEventListener('input', renderVenues);
-$('ed-box').addEventListener('input', (e) => { e.target.classList.remove('bad'); if (!e.target.closest('#ed-logins')) st.dirty = true; });
+$('ed-box').addEventListener('input', (e) => { if (e.target.closest('#venue-share')) return; e.target.classList.remove('bad'); if (!e.target.closest('#ed-logins')) st.dirty = true; });
 $('res-image').addEventListener('change', showCover);
 $('res-open').addEventListener('change', () => fillClosing());
 $('res-close').addEventListener('change', () => fillClosing());

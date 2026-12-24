@@ -138,3 +138,11 @@ body { padding-bottom: 96px; }
     .growth-bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
     .growth-bar-label { grid-column: 1 / -1; white-space: normal; }
 }
+
+/* Links and QR codes (js/share-links.js) */
+.share-out { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; }
+.share-out[hidden] { display: none; }
+.share-out canvas { width: 168px; height: 168px; border-radius: var(--r-s); image-rendering: pixelated; box-shadow: 0 0 0 1px var(--cream-dark); flex-shrink: 0; }
+.share-out > div { flex: 1 1 220px; min-width: 0; }
+.share-link { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.share-tag { margin: 4px 0 12px; }

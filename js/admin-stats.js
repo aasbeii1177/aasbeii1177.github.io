@@ -17,6 +17,7 @@ import {
 } from './fb-firestore.js';
 import { esc, bindActions, $ } from './utils.js';
 import { damascusDateStr, addDays } from './time.js';
+import { campaignLabels } from './share-links.js';
 import { venueSettings, nightOf, currentNight } from './booking-core.js';
 
 const KEEP_RAW_DAYS = 90;
@@ -391,7 +392,7 @@ function render(days, perDay, ev, b) {
 
         <div class="growth-grid">
             <div class="box"><h2>Where visits come from</h2>${barList(s.src, SOURCE_LABELS)}</div>
-            <div class="box"><h2>Campaigns and QR codes</h2>${barList(s.cmp)}<p class="growth-note">Add <code>?src=name</code> to a link (for example <code>taweltysy.com/?src=qr_askim</code>) to count it here.</p></div>
+            <div class="box"><h2>Campaigns and QR codes</h2>${barList(s.cmp, campaignLabels(g.data.restaurants))}<p class="growth-note">Make these links at the bottom of this page, or in Venues → Contact and links.</p></div>
             <div class="box"><h2>Language</h2>${barList(s.lang, LANG_LABELS)}</div>
             <div class="box"><h2>Device</h2>${barList(s.dev, DEV_LABELS)}<p class="growth-note">${num(s.appSessions)} visits from the home-screen app · ${num(s.ev.app_install || 0)} installs.</p></div>
             <div class="box"><h2>Top searches</h2>${barList(s.q, qLabels, 15)}</div>
